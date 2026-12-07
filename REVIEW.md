@@ -59,3 +59,17 @@ AI エージェントが `content/` の原稿を校正するときの手順。�
 - 事実の誤りを直したポストの一覧 (id と、何をどう直したか 1 行)
 - `draft` のまま残したポストと、その理由
 - 構成について気づいたこと (重複、抜け、章の順序など)
+
+## チャット型の AI (Gemini アプリなど) に校正させるとき
+
+ファイルを直接編集できない AI には、1 章ずつ依頼文と原稿を貼り、返答を取り込む。
+
+```sh
+node tools/review.mjs next                                        # draft が残る章の一覧
+node tools/review.mjs prompt content/06-webauthn/02-basics.md | pbcopy   # 依頼文 + 章をコピーして貼る
+pbpaste | node tools/review.mjs apply content/06-webauthn/02-basics.md --by gemini   # 返答をコピーして取り込む
+```
+
+- 依頼文は [tools/review-prompt.md](tools/review-prompt.md)。この手順書の要点を、ファイルを読めない AI 向けにまとめたもの
+- `apply` は frontmatter・ポストの id と順序・`verified` の付与を検査し、壊れていれば書き換えない。lint でエラーが出た場合も元に戻す
+- 返答の報告は `reviews/<トピック>/<章>.<名前>.md` に残る。事実を直した箇所は、この報告の根拠 URL で確かめる

@@ -1,0 +1,187 @@
+{
+  "id": "identity-overview",
+  "title": "認証・アイデンティティの全体像",
+  "icon": "🗺️",
+  "color": "#7856ff",
+  "description": "身元確認・認証・フェデレーション・セッション・ライフサイクルの地図。個別技術の前にまずここから。",
+  "chapters": [
+    { "id": "map", "title": "1. 地図を描く" },
+    { "id": "factors", "title": "2. 認証の要素" },
+    { "id": "phishing", "title": "3. フィッシング耐性" },
+    { "id": "federation", "title": "4. フェデレーション" },
+    { "id": "session", "title": "5. セッション" },
+    { "id": "lifecycle", "title": "6. ライフサイクルと回復" },
+    { "id": "standards", "title": "7. 保証レベルと標準" }
+  ],
+  "posts": [
+    {
+      "id": "map-1",
+      "chapter": "map",
+      "text": "「ログイン」と一言でいっても、中身は 5 つの層に分かれる。\n\n① 身元確認: この人は実在の○○さんか\n② 認証: ログインしているのは登録した本人か\n③ フェデレーション: 他のサービスに認証を任せる\n④ セッション: ログイン後の状態を保つ\n⑤ ライフサイクル: 登録・回復・失効",
+      "thread": [
+        "技術の名前を見たら、まず「どの層の話か」を考えると迷子にならない。",
+        "例: パスキーは ②、「Google でログイン」は ③、Cookie は ④、「パスワードを忘れた方」は ⑤。",
+        "層が違えば組み合わせられる。OIDC のプロバイダ (③) が、自分のユーザーの認証 (②) にパスキーを使う、というのが典型。"
+      ],
+      "sources": [{ "title": "NIST SP 800-63-4 Digital Identity Guidelines", "url": "https://pages.nist.gov/800-63-4/" }]
+    },
+    {
+      "id": "map-2",
+      "chapter": "map",
+      "text": "**識別 (identification)** と **認証 (authentication)** と **認可 (authorization)** は別物。\n\n識別: あなたは誰だと名乗っているか (ユーザー名)\n認証: その名乗りは本当か (パスワード、パスキー)\n認可: その人に何を許すか (権限)",
+      "thread": [
+        "英語の略で AuthN (認証) と AuthZ (認可) と書き分けることも多い。",
+        "OAuth は本来「認可」の仕組みで、「認証」の仕組みではない。この区別が OAuth / OIDC を理解する最大の鍵になる。"
+      ]
+    },
+    {
+      "id": "map-3",
+      "chapter": "map",
+      "text": "① 身元確認 (Identity Proofing) は「アカウントを作る人が実在のその人か」を確かめる工程。\n\n銀行口座の開設で免許証や顔写真を送る eKYC がこれ。多くの Web サービスはここを省略していて、メールアドレスが届けば誰でも登録できる。",
+      "thread": [
+        "身元確認は登録時に 1 回だけ。認証はログインのたびに行う。強い認証を入れても、登録時に誰でも作れるなら「本人」の意味は弱い。",
+        "日本では犯罪収益移転防止法がオンラインでの本人確認方法を定めていて、マイナンバーカードの IC チップを読む方式 (JPKI) へ寄せる流れがある。"
+      ]
+    },
+    {
+      "id": "factors-1",
+      "chapter": "factors",
+      "text": "認証の要素は伝統的に 3 種類。\n\n知識: 知っているもの (パスワード、PIN)\n所持: 持っているもの (スマホ、セキュリティキー)\n生体: 本人の特徴 (指紋、顔)\n\n種類の違う 2 つ以上を組み合わせるのが多要素認証 (MFA)。",
+      "thread": [
+        "パスワード + 秘密の質問は、どちらも「知識」なので多要素ではない。",
+        "パスキーは「端末を持っている (所持)」+「端末のロックを生体や PIN で解く (生体 / 知識)」なので、1 回の操作で多要素になる。"
+      ]
+    },
+    {
+      "id": "factors-2",
+      "chapter": "factors",
+      "text": "生体認証の情報は、多くの場合サーバーに送られない。\n\nスマホの指紋認証は、端末の中で「本人だ」と判定して秘密鍵のロックを解くだけ。サーバーが受け取るのは署名で、指紋のデータではない。",
+      "thread": [
+        "これをローカル認証と呼ぶ。生体情報が漏れると取り替えがきかないので、端末から出さない設計が基本になっている。",
+        "WebAuthn では、この「端末で本人確認した」という事実が UV (User Verified) フラグとしてサーバーに伝わる。"
+      ]
+    },
+    {
+      "id": "factors-3",
+      "chapter": "factors",
+      "text": "2 要素目の手段にも強さの差がある。弱い順にだいたい:\n\nSMS のコード\n→ メールのリンク / コード\n→ 認証アプリの TOTP\n→ プッシュ通知の承認\n→ セキュリティキー / パスキー",
+      "thread": [
+        "SMS は SIM スワップ (電話番号の乗っ取り) に弱い。NIST も SMS を「制限付き」の扱いにしている。",
+        "TOTP までは「コードを人間が入力する」ので、偽サイトに入力させれば盗める。ここが次の章のフィッシング耐性の話につながる。",
+        "プッシュ通知は、通知を連打して誤って承認させる「MFA 疲労攻撃」が知られている。番号の一致を求める方式で対策する。"
+      ]
+    },
+    {
+      "id": "phishing-1",
+      "chapter": "phishing",
+      "text": "現代の認証で一番大事な軸は「フィッシングに耐えられるか」。\n\nパスワード、SMS、TOTP は、どれも偽サイトにそのまま入力させられる。攻撃者は受け取った値を、本物のサイトにリアルタイムで中継すればログインできる。",
+      "thread": [
+        "この中継型の攻撃を AiTM (Adversary-in-the-Middle) と呼ぶ。Evilginx のような道具が出回っていて、2 要素認証を突破する手口として一般化している。",
+        "つまり「2 要素なら安全」ではない。2 要素目もフィッシングに弱ければ、まとめて盗まれる。"
+      ]
+    },
+    {
+      "id": "phishing-2",
+      "chapter": "phishing",
+      "text": "WebAuthn (パスキー) がフィッシングに強い理由は、署名がドメインに結びついているから。\n\nexample.com で作ったパスキーは、ブラウザが example.com 以外では使わせない。偽サイト examp1e.com ではそもそも候補に出てこない。",
+      "thread": [
+        "判断するのは人間ではなくブラウザ。人間がドメインの見間違いに気づかなくても防げるのが本質。",
+        "さらに署名の対象には、ブラウザが記録したオリジンが含まれる。中継しても、サーバー側の検証でオリジンが合わず弾かれる。"
+      ]
+    },
+    {
+      "id": "federation-1",
+      "chapter": "federation",
+      "text": "③ フェデレーションは、認証を他のサービスに任せる仕組み。\n\n「Google でログイン」のように、ユーザーを認証する側を IdP (Identity Provider)、それを信頼して使う側を RP (Relying Party) と呼ぶ。",
+      "thread": [
+        "代表的なプロトコルは SAML (企業向け、XML) と OpenID Connect (OAuth 2.0 の上に乗った、JSON / JWT ベース)。",
+        "フェデレーションを使うと、RP はパスワードを持たずに済む。代わりに、IdP が落ちたり乗っ取られたりしたときの影響を受ける。"
+      ],
+      "sources": [{ "title": "OpenID Connect Core 1.0", "url": "https://openid.net/specs/openid-connect-core-1_0.html" }]
+    },
+    {
+      "id": "federation-2",
+      "chapter": "federation",
+      "text": "企業でよく聞く SSO (シングルサインオン) は、フェデレーションの使い方の 1 つ。\n\n社員は Okta や Entra ID などの IdP に 1 回ログインすれば、Slack や GitHub にもログインできる。退職したら IdP のアカウントを止めるだけで全部止まる。",
+      "thread": [
+        "アカウントの作成・削除まで自動で連携する仕組みが SCIM。認証 (SAML / OIDC) とは別の層の標準。"
+      ]
+    },
+    {
+      "id": "session-1",
+      "chapter": "session",
+      "text": "④ 認証が成功したあと、毎回パスキーを使うわけにはいかない。そこでセッションを作る。\n\nWeb なら Cookie にセッション ID を入れるのが基本。モバイルアプリならアクセストークン + リフレッシュトークンが多い。",
+      "thread": [
+        "見落とされがちだが、ログイン後に攻撃者が狙うのはセッションのほう。Cookie を盗めば、パスキーがどれだけ強くても関係ない。",
+        "情報窃取型のマルウェア (infostealer) がブラウザの Cookie を抜き取る被害が増えている。"
+      ]
+    },
+    {
+      "id": "session-2",
+      "chapter": "session",
+      "text": "セッション Cookie の基本設定:\n\n`HttpOnly`: JavaScript から読ませない (XSS 対策)\n`Secure`: HTTPS でしか送らない\n`SameSite=Lax` 以上: 他サイトからのリクエストに付けない (CSRF 対策)",
+      "thread": [
+        "ログイン成功時にはセッション ID を作り直す。そうしないと、攻撃者が事前に仕込んだ ID がそのまま使われる (セッション固定攻撃)。",
+        "パスワード変更や送金など重要な操作の前に、もう一度認証を求める (再認証) のも定番。"
+      ],
+      "sources": [{ "title": "OWASP Session Management Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html" }]
+    },
+    {
+      "id": "session-3",
+      "chapter": "session",
+      "text": "盗まれた Cookie を別の端末で使えなくする試みとして、Chrome の DBSC (Device Bound Session Credentials) がある。\n\nセッションを端末の TPM などにある鍵に結びつけ、定期的にその鍵での証明を求める。",
+      "thread": [
+        "考え方は「トークンを持っているだけではダメで、鍵を持っている端末であることを示せ」。OAuth の DPoP や mTLS と同じ発想。",
+        "これは提案・試行段階の技術なので、採用状況は最新情報を確認してほしい。"
+      ]
+    },
+    {
+      "id": "lifecycle-1",
+      "chapter": "lifecycle",
+      "text": "⑤ セキュリティの実際の弱点は、アカウント回復に集まりやすい。\n\nログインにパスキーを必須にしても、「パスキーを失くした方」がメールのリンク 1 つで再設定できるなら、攻撃者はそちらを狙う。",
+      "thread": [
+        "システム全体の強さは、ログイン経路のうち一番弱いものの強さになる。",
+        "対策の例: 複数のパスキーを登録してもらう、回復コードを渡す、回復時は待機期間や本人確認を挟む、回復を既存のログイン中端末に通知する。",
+        "利便性との兼ね合いが一番難しいところで、正解はサービスの性質 (お金を扱うか、など) で変わる。"
+      ],
+      "sources": [{ "title": "OWASP Forgot Password Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html" }]
+    },
+    {
+      "id": "lifecycle-2",
+      "chapter": "lifecycle",
+      "text": "ライフサイクルで押さえたい場面:\n\n登録 (どの要素を最初に設定させるか)\n追加 (新しい端末・パスキーの登録)\n回復 (全部失ったとき)\n失効 (端末の紛失、退会、退職)",
+      "thread": [
+        "「新しい端末の登録」は、既にログインしている端末から承認させるのが安全。ここをメールだけで済ませると、回復と同じ弱点になる。",
+        "ユーザーが自分の登録済みパスキーや端末を一覧で見て、消せる画面も必要。"
+      ]
+    },
+    {
+      "id": "standards-1",
+      "chapter": "standards",
+      "text": "NIST SP 800-63 は、この分野全体を整理した米国の指針。3 つの保証レベルで考える。\n\nIAL: 身元確認の強さ (①)\nAAL: 認証の強さ (②)\nFAL: フェデレーションの強さ (③)\n\n最新は Rev.4。",
+      "thread": [
+        "AAL はおおまかに、AAL1 = 1 要素でも可、AAL2 = 多要素が必要、AAL3 = ハードウェアに鍵を閉じ込めたフィッシング耐性のある認証。",
+        "米国の政府機関向けだが、世界中で認証設計の共通語として参照されている。地図として読むのに最適。",
+        "本体は長いので、全体の概要と 800-63B (認証とライフサイクル) から読むのがおすすめ。"
+      ],
+      "sources": [{ "title": "NIST SP 800-63-4", "url": "https://pages.nist.gov/800-63-4/" }]
+    },
+    {
+      "id": "standards-2",
+      "chapter": "standards",
+      "text": "主な標準化団体と、そこで作られているもの:\n\nW3C: WebAuthn (ブラウザの API)\nFIDO Alliance: CTAP (ブラウザと認証器の通信)\nIETF: OAuth 2.0 とその拡張、JWT\nOpenID Foundation: OpenID Connect、FAPI\nOASIS: SAML",
+      "thread": [
+        "同じ技術でも、どの団体の文書かで役割が分かれる。パスキーの話は W3C と FIDO、トークンの話は IETF と OpenID、と覚えておくと仕様を探しやすい。"
+      ]
+    },
+    {
+      "id": "standards-3",
+      "chapter": "standards",
+      "text": "実装者向けの実践的なまとめなら OWASP Cheat Sheet Series。\n\nAuthentication、Session Management、Forgot Password、Multifactor Authentication などの項目で、②④⑤ の落とし穴を一通り押さえられる。",
+      "sources": [
+        { "title": "OWASP Authentication Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html" },
+        { "title": "OWASP Multifactor Authentication Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html" }
+      ]
+    }
+  ]
+}

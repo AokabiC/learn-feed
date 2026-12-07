@@ -1,0 +1,232 @@
+{
+  "id": "webauthn",
+  "title": "WebAuthn / パスキー",
+  "icon": "🔑",
+  "color": "#00ba7c",
+  "description": "公開鍵でログインする仕組み。登録と認証の流れ、サーバー側の検証、同期パスキー、hybrid まで。",
+  "chapters": [
+    { "id": "basics", "title": "1. 基本の考え方" },
+    { "id": "ceremony", "title": "2. 登録と認証の流れ" },
+    { "id": "verify", "title": "3. サーバー側の検証" },
+    { "id": "authenticator", "title": "4. 認証器と CTAP" },
+    { "id": "passkeys", "title": "5. パスキー" },
+    { "id": "hybrid", "title": "6. hybrid (スマホで PC にログイン)" },
+    { "id": "practice", "title": "7. 実装と学び方" }
+  ],
+  "posts": [
+    {
+      "id": "basics-1",
+      "chapter": "basics",
+      "text": "WebAuthn を一言でいうと「パスワードの代わりに公開鍵暗号でログインする、ブラウザの API」。\n\n登録時に端末が鍵ペアを作り、公開鍵だけをサーバーに渡す。ログイン時はサーバーが出した乱数 (チャレンジ) に、端末が秘密鍵で署名して返す。",
+      "thread": [
+        "サーバーが持つのは公開鍵だけ。DB が漏れても、そこからログインはできない。パスワードのハッシュ漏洩とは根本的に違う。",
+        "サイトごとに別の鍵ペアを作るので、使い回しも起きない。"
+      ],
+      "sources": [{ "title": "webauthn.guide", "url": "https://webauthn.guide/" }]
+    },
+    {
+      "id": "basics-2",
+      "chapter": "basics",
+      "text": "登場人物は 3 つ。\n\nRP (Relying Party): ログインさせたい Web サービス (サーバー)\nClient: ブラウザ (と OS)\nAuthenticator (認証器): 鍵を持つもの。スマホ、PC の TPM、セキュリティキーなど",
+      "thread": [
+        "RP とブラウザの間が WebAuthn (W3C)。ブラウザと認証器の間が CTAP (FIDO Alliance)。2 つを合わせて FIDO2 と呼ぶ。",
+        "RP の開発者が直接触るのは WebAuthn の部分だけ。CTAP はブラウザと OS がやってくれる。"
+      ]
+    },
+    {
+      "id": "basics-3",
+      "chapter": "basics",
+      "text": "歴史をざっくり:\n\n2014 年頃 FIDO U2F: セキュリティキーを 2 要素目に使う\n2019 年 WebAuthn が W3C 勧告に: パスワードなしでもログインできるように\n2022 年 Apple・Google・Microsoft がパスキー (クラウド同期) に対応すると発表",
+      "thread": [
+        "U2F の時代は「パスワード + キー」。WebAuthn でキーの中にユーザー情報を持てるようになり (discoverable credential)、パスワードを入力しない流れが可能になった。",
+        "最後の壁は「端末を失くしたら終わり」だった。パスキーはクラウド同期でこれを解決した。"
+      ]
+    },
+    {
+      "id": "basics-4",
+      "chapter": "basics",
+      "text": "**rpId** は、鍵がどのサイトのものかを決める識別子。基本はドメイン名 (例: `example.com`)。\n\nブラウザは、今のページのオリジンがその rpId に属するときだけ鍵を使わせる。これがフィッシング耐性の土台。",
+      "thread": [
+        "rpId には自分のドメインか、その親のドメインを指定できる。`login.example.com` のページから `example.com` を rpId にすれば、サブドメインをまたいで同じ鍵を使える。",
+        "まったく別のドメイン (`example.co.jp` と `example.com` など) で共有したい場合は、Related Origin Requests という仕組みがある。"
+      ]
+    },
+    {
+      "id": "ceremony-1",
+      "chapter": "ceremony",
+      "text": "WebAuthn の手続きは「セレモニー」と呼ばれ、2 種類ある。\n\n登録 (Registration): `navigator.credentials.create()`\n認証 (Authentication): `navigator.credentials.get()`\n\nどちらも「サーバーがオプションを作る → ブラウザで実行 → 結果をサーバーで検証」の 3 段。",
+      "thread": [
+        "「セレモニー」と呼ぶのは、プロトコル (機械同士のやりとり) だけでなく、ユーザーの操作も含めた手続きだから。"
+      ]
+    },
+    {
+      "id": "ceremony-2",
+      "chapter": "ceremony",
+      "text": "登録の流れ:\n\n1. サーバーがチャレンジ (乱数)、rp、user の情報を作って返す\n2. ブラウザが `create()` を呼び、認証器が鍵ペアを作る\n3. 認証器が公開鍵とクレデンシャル ID を返す (attestation)\n4. サーバーが検証して、公開鍵を保存する",
+      "thread": [
+        "user.id はユーザーを表すランダムなバイト列にする。メールアドレスなど個人情報を入れてはいけない。認証器に保存され、あとで返ってくる値だから。",
+        "excludeCredentials に登録済みのクレデンシャル ID を渡すと、同じ認証器への二重登録を防げる。"
+      ]
+    },
+    {
+      "id": "ceremony-3",
+      "chapter": "ceremony",
+      "text": "認証の流れ:\n\n1. サーバーがチャレンジを作って返す\n2. ブラウザが `get()` を呼び、ユーザーが指紋などで本人確認\n3. 認証器が「チャレンジ + サイトの情報」に署名して返す (assertion)\n4. サーバーが保存済みの公開鍵で署名を検証する",
+      "thread": [
+        "allowCredentials を空にすると、認証器が持っているそのサイト用の鍵の中からユーザーに選ばせる。ユーザー名の入力が要らなくなる。",
+        "このとき使える鍵が discoverable credential (旧称 resident key)。認証器の中にユーザー情報まで保存している鍵のこと。"
+      ]
+    },
+    {
+      "id": "ceremony-4",
+      "chapter": "ceremony",
+      "text": "**Conditional UI** (条件付きメディエーション) を使うと、ユーザー名の入力欄をタップしたときに、パスワードの自動入力と同じ場所にパスキーが候補として出る。\n\n`mediation: 'conditional'` で `get()` を呼び、入力欄に `autocomplete=\"username webauthn\"` を付ける。",
+      "thread": [
+        "パスワードとパスキーを併用している間の移行期に向いた UI。「パスキーでログイン」ボタンを別に置かなくても、持っている人には自然に候補が出る。",
+        "ページを開いた時点で `get()` を呼んでおき、ユーザーが候補を選ぶまで待つ、という使い方になる。"
+      ]
+    },
+    {
+      "id": "verify-1",
+      "chapter": "verify",
+      "text": "サーバーに返ってくるデータは主に 3 つ。\n\n`clientDataJSON`: ブラウザが作る。type、challenge、origin が入る\n`authenticatorData`: 認証器が作る。rpId のハッシュ、フラグ、カウンタ\n`signature`: 上の 2 つに対する署名 (認証時)",
+      "thread": [
+        "署名の対象は `authenticatorData` と `clientDataJSON` の SHA-256 ハッシュをつなげたもの。だから両方とも改ざんできない。",
+        "役割分担がきれいで、ブラウザが「どのオリジンで呼ばれたか」を、認証器が「どの rpId の鍵か、本人確認したか」を証言している。"
+      ]
+    },
+    {
+      "id": "verify-2",
+      "chapter": "verify",
+      "text": "認証時にサーバーが確かめること (主なもの):\n\n・type が `webauthn.get` か\n・challenge が自分の出したものと一致し、使い回しでないか\n・origin が自分のサイトか\n・rpIdHash が自分の rpId のハッシュか\n・UP (ユーザーがいた) フラグ、必要なら UV (本人確認した) フラグが立っているか\n・保存済みの公開鍵で署名が正しいか",
+      "thread": [
+        "challenge は 1 回限りにしてサーバー側に保存しておく。これでリプレイ攻撃を防ぐ。",
+        "origin のチェックを忘れると、フィッシング耐性が失われる。自前で実装せず、信頼できるライブラリを使う理由の 1 つ。"
+      ],
+      "sources": [{ "title": "W3C Web Authentication (Level 3)", "url": "https://www.w3.org/TR/webauthn-3/" }]
+    },
+    {
+      "id": "verify-3",
+      "chapter": "verify",
+      "text": "authenticatorData のフラグ (1 バイト) で特に大事なもの:\n\nUP: ユーザーが触った (存在確認)\nUV: 生体や PIN で本人確認した\nBE: このクレデンシャルは同期 (バックアップ) できる種類か\nBS: 今バックアップされているか",
+      "thread": [
+        "UP だけだと「誰かがキーに触った」ことしかわからない。パスワードなしでログインさせるなら UV を必須にするのが普通。",
+        "BE / BS を見ると、同期パスキーか端末固定の鍵かがわかる。「同期されていない鍵だけなら、回復手段を追加するよう促す」といった使い方ができる。"
+      ]
+    },
+    {
+      "id": "verify-4",
+      "chapter": "verify",
+      "text": "**signCount** は、認証のたびに増えるカウンタ。前回より小さければ、鍵が複製された疑いがある。\n\nただし同期パスキーは複数の端末で同じ鍵を使うので、常に 0 を返すことが多い。0 のままなら比較しない、という扱いが一般的。"
+    },
+    {
+      "id": "verify-5",
+      "chapter": "verify",
+      "text": "**Attestation** は「この鍵はどの機種の認証器で作られたか」の証明。登録時に、メーカーの証明書による署名を付けられる。\n\n一般向けサービスでは要求しない (`attestation: 'none'`) のが普通。企業で「会社支給のキーだけ許可」したい場合に使う。",
+      "thread": [
+        "機種の情報は FIDO Metadata Service (MDS) で調べられる。認証器ごとの証明書や認定レベルが公開されている。",
+        "同期パスキーは、プライバシーの理由などで attestation を返さないことが多い。"
+      ]
+    },
+    {
+      "id": "authenticator-1",
+      "chapter": "authenticator",
+      "text": "認証器は 2 種類に分けられる。\n\nプラットフォーム認証器: 端末に内蔵 (Touch ID、Windows Hello、Android の画面ロック)\nローミング認証器: 持ち運ぶ (YubiKey などのセキュリティキー、別のスマホ)",
+      "thread": [
+        "ローミング認証器との通信手段 (トランスポート) は usb、nfc、ble、hybrid など。hybrid は「スマホを PC の認証器として使う」ためのもので、6 章で扱う。"
+      ]
+    },
+    {
+      "id": "authenticator-2",
+      "chapter": "authenticator",
+      "text": "**CTAP** (Client to Authenticator Protocol) は、ブラウザ・OS と認証器の間のプロトコル。FIDO Alliance が定めている。\n\nメッセージは CBOR (バイナリ版 JSON のような形式) で、公開鍵は COSE という形式で表す。",
+      "thread": [
+        "CTAP1 = U2F 時代のもの。CTAP2 で discoverable credential や PIN、本人確認などが入った。",
+        "RP の実装者が CTAP を直接書くことはないが、authenticatorData や公開鍵の形式を理解するには CBOR と COSE を知っていると楽。"
+      ],
+      "sources": [{ "title": "FIDO Alliance Specifications", "url": "https://fidoalliance.org/specifications/" }]
+    },
+    {
+      "id": "passkeys-1",
+      "chapter": "passkeys",
+      "text": "「パスキー」は、discoverable な FIDO クレデンシャルの呼び名。技術的には WebAuthn の鍵そのもの。\n\n普及を後押ししたのは、iCloud キーチェーンや Google パスワードマネージャーが鍵を端末間で同期するようになったこと。",
+      "thread": [
+        "同期パスキー: 秘密鍵が暗号化されてクラウドに保存され、同じアカウントの端末で使える。端末を失くしても回復できる。",
+        "端末固定のパスキー: セキュリティキーなどの中から鍵が出ない。紛失には弱いが、鍵のコピーができない分だけ強い。",
+        "1Password や Bitwarden などのパスワードマネージャーもパスキーを保存・同期できる。"
+      ],
+      "sources": [{ "title": "passkeys.dev", "url": "https://passkeys.dev/" }]
+    },
+    {
+      "id": "passkeys-2",
+      "chapter": "passkeys",
+      "text": "同期パスキーのトレードオフ:\n\n得たもの: 端末を失くしても困らない。普通の人が使える\n失ったもの: 鍵が 1 つの端末に閉じない。安全性がクラウドアカウント (Apple ID など) の強さに依存する",
+      "thread": [
+        "それでもフィッシング耐性は保たれるので、パスワード + SMS よりはるかに強い。",
+        "NIST は同期パスキーを AAL2 で使えると整理している。AAL3 には鍵が出ない認証器が必要。"
+      ]
+    },
+    {
+      "id": "passkeys-3",
+      "chapter": "passkeys",
+      "text": "パスキーを別のパスワードマネージャーに移す仕組みとして、FIDO Alliance が CXP / CXF (Credential Exchange Protocol / Format) を策定している。\n\nこれまでは「Apple のパスキーを Google に移す」ことができず、囲い込みへの懸念があった。",
+      "thread": [
+        "まだ新しい仕組みなので、対応状況は最新情報を確認してほしい。"
+      ]
+    },
+    {
+      "id": "hybrid-1",
+      "chapter": "hybrid",
+      "text": "**hybrid トランスポート** (旧称 caBLE) は、スマホのパスキーで PC のブラウザにログインする仕組み。Cross-Device Authentication とも呼ぶ。\n\nPC に QR コードが出て、スマホで読み取ると、スマホが PC 用のセキュリティキーとして働く。",
+      "thread": [
+        "秘密鍵がスマホから PC に移るわけではない。スマホがその場で署名して、結果だけを PC に返す。",
+        "同期パスキー (クラウドで鍵を共有) とはまったく別の仕組み。会社の PC のように、自分のアカウントでログインしていない端末でも使える。"
+      ]
+    },
+    {
+      "id": "hybrid-2",
+      "chapter": "hybrid",
+      "text": "hybrid の流れ:\n\n1. PC が QR を出す。中身は鍵交換用の公開鍵など\n2. スマホが QR を読み、BLE で近くにいることを確かめる\n3. Google や Apple が運営するトンネルサーバーを通して、暗号化された通信路を張る\n4. CTAP のやりとりをその通信路で行い、署名を返す",
+      "thread": [
+        "BLE はデータを送るためではなく、物理的に近くにいることを示すために使う。QR の画像を遠隔で転送させて、離れた場所から承認させる攻撃を防ぐ。",
+        "トンネルサーバーは中継するだけで、end-to-end で暗号化された中身は読めない。",
+        "だから PC 側で Bluetooth が使えないと失敗する。現場でよくあるつまずきどころ。"
+      ]
+    },
+    {
+      "id": "hybrid-3",
+      "chapter": "hybrid",
+      "text": "hybrid は一度使うと、端末同士を「リンク」できることがある。次からは QR を読まなくても、PC の候補一覧にスマホが出てきて、通知から承認できる (Chrome と Android など)。\n\nRP 側は何もしなくてよい。普通の WebAuthn として届く。",
+      "thread": [
+        "動きを観察したいときは、Chrome で `chrome://device-log` を開いてから QR でログインすると、BLE やトンネルのログが見える。"
+      ]
+    },
+    {
+      "id": "practice-1",
+      "chapter": "practice",
+      "text": "手を動かすなら:\n\nwebauthn.io: オプションを変えて登録・認証を試し、やりとりされる JSON を見る\nChrome DevTools の WebAuthn パネル: 仮想の認証器でテストする\n自分で RP を作る: Go なら go-webauthn/webauthn",
+      "thread": [
+        "ライブラリの検証コードを読むと、3 章の検証手順が具体的にどう書かれているかがわかる。仕様を読むより早い。"
+      ],
+      "sources": [
+        { "title": "webauthn.io", "url": "https://webauthn.io/" },
+        { "title": "go-webauthn/webauthn", "url": "https://github.com/go-webauthn/webauthn" }
+      ]
+    },
+    {
+      "id": "practice-2",
+      "chapter": "practice",
+      "text": "腰を据えて 1 冊読むなら、Adam Langley の \"A Tour of WebAuthn\"。\n\nChrome の WebAuthn 実装に関わった人が、API から CTAP、hybrid までを「なぜこう設計したか」とともに説明している。",
+      "sources": [{ "title": "A Tour of WebAuthn (imperialviolet.org)", "url": "https://www.imperialviolet.org/tourofwebauthn/tourofwebauthn.html" }]
+    },
+    {
+      "id": "practice-3",
+      "chapter": "practice",
+      "text": "仕様書は通読するより辞書として引く。\n\nW3C WebAuthn: 「Registering a New Credential」「Verifying an Authentication Assertion」の節が実務の中心\nFIDO CTAP: 認証器との通信。hybrid の詳細はここ",
+      "sources": [
+        { "title": "W3C Web Authentication (Level 3)", "url": "https://www.w3.org/TR/webauthn-3/" },
+        { "title": "FIDO Alliance Specifications", "url": "https://fidoalliance.org/specifications/" }
+      ]
+    }
+  ]
+}

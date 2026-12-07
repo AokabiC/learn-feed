@@ -1,0 +1,1123 @@
+{
+ "id": "oauth",
+ "title": "OAuth 2.0",
+ "icon": "🤝",
+ "color": "#f91880",
+ "description": "パスワードを渡さずに第三者アプリへアクセスを委譲する OAuth 2.0 を、認可コードフローとトークンの扱い、クライアント種別ごとの選び方、リソースサーバーでの検証まで学ぶ。",
+ "level": 2,
+ "chapters": [
+  {
+   "id": "why",
+   "title": "1. なぜ OAuth か",
+   "explain": {
+    "q": "OAuth が解決する問題と、その仕組みの要点を説明すると？",
+    "points": [
+     "第三者アプリにパスワードを渡す方式の欠点 (保存義務、権限の広さ、個別に取り消せない) を、アクセストークンで解消する",
+     "アクセストークンは範囲と期間を限った、リソースオーナーの資格情報とは別の資格情報",
+     "OAuth は認可 (委譲) のプロトコルであり、認証のプロトコルではない"
+    ]
+   }
+  },
+  {
+   "id": "roles",
+   "title": "2. 登場人物とクライアント登録",
+   "explain": {
+    "q": "OAuth の 4 つの役割と、クライアント種別・登録の要点を説明すると？",
+    "points": [
+     "リソースオーナー、リソースサーバー、クライアント、認可サーバーの 4 役",
+     "クライアントは秘密を守れるか (confidential / public) で分かれ、client_id は秘密ではない",
+     "リダイレクト URI は事前登録し、完全一致で比較する"
+    ]
+   }
+  },
+  {
+   "id": "code-flow",
+   "title": "3. 認可コードフローと PKCE",
+   "explain": {
+    "q": "認可コードフローと、state・PKCE・iss の役割を説明すると？",
+    "points": [
+     "トークンはブラウザ経由ではなく、コードをバックチャネルで交換して受け取る",
+     "PKCE は、盗まれたコードをそのままでは使えなくする",
+     "state は CSRF を、iss は複数の認可サーバー間の取り違え (mix-up) を防ぐ"
+    ]
+   }
+  },
+  {
+   "id": "tokens",
+   "title": "4. トークンとスコープ",
+   "explain": {
+    "q": "アクセストークン、スコープ、リフレッシュトークンの役割と、ローテーションの意味を説明すると？",
+    "points": [
+     "アクセストークンは短命にし、スコープで権限の範囲を絞る",
+     "リフレッシュトークンは認可サーバーだけに送り、public client では送信者制約かローテーションが必須",
+     "ローテーションは、古いトークンの再利用を盗難の合図として検知する"
+    ]
+   }
+  },
+  {
+   "id": "clients",
+   "title": "5. クライアント種別ごとの選び方",
+   "explain": {
+    "q": "クライアントの種類に応じた付与方式の選び方を説明すると？",
+    "points": [
+     "ユーザーが関わるなら認可コード + PKCE を基本にし、種類で細部 (秘密の有無、外部ブラウザ、BFF) が変わる",
+     "ブラウザだけの SPA は攻撃面が広く、BFF が最も堅い",
+     "入力できない機器は device flow、ユーザーがいないバックエンドは client credentials",
+     "パスワードを直接渡す ROPC は使わない"
+    ]
+   }
+  },
+  {
+   "id": "resource-server",
+   "title": "6. リソースサーバーでの検証と失効",
+   "explain": {
+    "q": "リソースサーバーがアクセストークンを検証する方法と、失効の扱いを説明すると？",
+    "points": [
+     "不透明トークンは introspection で、JWT は署名・iss・aud・exp などを自分で検証する",
+     "aud (宛先) の確認が、別のリソース向けトークンの流用を防ぐ",
+     "失効 (revocation) は 200 を返し、トークンの存否を教えない"
+    ]
+   }
+  },
+  {
+   "id": "modern",
+   "title": "7. OAuth 2.1 と Security BCP",
+   "explain": {
+    "q": "OAuth 2.1 と Security BCP (RFC 9700) が OAuth 2.0 から変えた点を説明すると？",
+    "points": [
+     "OAuth 2.1 はドラフトで、2.0 のベストプラクティスを 1 つにまとめる",
+     "PKCE 必須、リダイレクト URI の完全一致、インプリシットと ROPC の廃止",
+     "RFC 9700 は発行済みの BCP で、実装はまずこちらに従う"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "why-1",
+   "chapter": "why",
+   "status": "draft",
+   "text": "第三者アプリにパスワードを渡す方式には構造的な欠点があります。アプリがパスワードを保存し、権限が際限なく広がり、**そのアプリだけを無効にできません**。OAuth はここを直すために作られました。",
+   "thread": [
+    "RFC 6749 が挙げる問題は 5 つあります。アプリがパスワードを保存する、サーバーがパスワード認証を続けざるを得ない、アプリの権限が広すぎて期間や範囲を絞れない、特定のアプリだけ取り消せない、アプリが侵害されるとパスワードと全データが漏れる、です。",
+    "取り消しは「そのアプリのパスワードを変える」しかなく、他のアプリも巻き込みます。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6749 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-1",
+     "note": "パスワード共有方式の 5 つの問題"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 6749 が挙げる、パスワードを第三者アプリに渡す方式の問題はどれか？",
+     "a": "パスワードが 1 つしかないため、1 アプリを止めるにはパスワードを変えて全アプリを巻き込むことになります。他の選択肢は RFC 6749 の記述にありません。",
+     "choices": [
+      "特定の 1 アプリだけの取り消しができない",
+      "パスワードを平文でしか送れない",
+      "アプリは HTTPS を使えなくなる",
+      "リソースサーバーがパスワードを保存できない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "why-2",
+   "chapter": "why",
+   "status": "draft",
+   "text": "OAuth は、パスワードの代わりに**アクセストークン**を渡します。これは範囲 (スコープ) と有効期間を限った資格情報で、認可サーバー (authorization server) がリソースオーナーの承認を得て発行します。",
+   "thread": [
+    "RFC 6749 の例では、利用者が写真共有サービスにある写真へのアクセスを印刷サービスに許可します。印刷サービスにパスワードは渡りません。",
+    "利用者は、写真共有サービスが信頼する認可サーバーに直接ログインして承認します。印刷サービスが受け取るのは「委譲用の資格情報」であるトークンだけです。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6749 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-1",
+     "note": "アクセストークンの定義と印刷サービスの例"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "アクセストークンについて、RFC 6749 の説明に合うのはどれか？",
+     "a": "アクセストークンは、特定の範囲と期間を示す文字列で、認可サーバーがリソースオーナーの承認のもとで発行します。身元の証明 (認証) は OAuth の役割ではありません。",
+     "choices": [
+      "範囲や期間などの属性を持つ、委譲用の資格情報",
+      "リソースオーナーのパスワードを暗号化した文字列",
+      "利用者が誰かを証明する身分証明書",
+      "クライアントが自分で生成する乱数"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "why-3",
+   "chapter": "why",
+   "status": "draft",
+   "text": "OAuth 2.0 は認可のためのプロトコルで、**ログイン (認証) のためのものではありません**。トークンを持っていることは「誰が、いつ、どう認証されたか」を示さないからです。この区別は 08 章の出発点です。",
+   "thread": [
+    "OAuth 2.1 ドラフトの序文は「OAuth is an authorization protocol, not an authentication protocol」と述べ、独自のユーザー ID API を認証の代用に使うことは OAuth の範囲外だとしています。",
+    "OpenID Connect の Core は、OAuth 2.0 は profile (追加の取り決め) なしには認証に関する情報を提供できない、と書いています。",
+    "認証に使う場合の問題と OIDC の解決は、トピック 08 で扱います。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1",
+     "note": "認可プロトコルであり認証ではないという記述 (ドラフト)"
+    },
+    {
+     "title": "OpenID Connect Core 1.0 Introduction",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#Introduction",
+     "note": "OAuth 単体では認証情報を提供できない"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OAuth 2.0 の位置づけとして正しいのはどれか？",
+     "a": "OAuth はアクセス権の委譲を扱います。誰がログインしたかを標準で伝える仕組みは、OpenID Connect が OAuth の上に足したものです。",
+     "choices": [
+      "認可 (委譲) のプロトコルで、認証のためのものではない",
+      "認証と認可の両方を標準で完結させるプロトコル",
+      "パスワードの保存方式を定めた仕様",
+      "セッション管理のための Cookie 仕様"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roles-1",
+   "chapter": "roles",
+   "status": "draft",
+   "text": "OAuth には 4 つの役割があります。**リソースオーナー** (利用者)、**リソースサーバー**、**クライアント** (アプリ)、**認可サーバー**です。トークンを発行するのは認可サーバーで、使うのはリソースサーバーです。",
+   "thread": [
+    "クライアントは「サーバー側かどうか」を指す言葉ではありません。リソースオーナーの代わりに保護リソースへ要求を出すアプリケーションを指します。",
+    "OAuth 2.1 ドラフトは、認可サーバーとリソースサーバーのやり取りを範囲外としています。1 つの認可サーバーが複数のリソースサーバーを受け持つこともできます。",
+    "そのためトークンの検証方法は実装ごとに決める必要があり、6 章で扱います。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 1.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.1",
+     "note": "4 つの役割と範囲外の取り決め (ドラフト)"
+    },
+    {
+     "title": "RFC 6749 Section 1.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-1.1",
+     "note": "役割の定義"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OAuth の役割のうち、アクセストークンを発行するのはどれか？",
+     "a": "認可サーバーがリソースオーナーの承認を得てトークンを発行し、リソースサーバーがそれを受け取って保護リソースを返します。",
+     "choices": [
+      "認可サーバー",
+      "リソースサーバー",
+      "クライアント",
+      "リソースオーナー"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roles-2",
+   "chapter": "roles",
+   "status": "draft",
+   "text": "クライアントは、**自分の資格情報を秘密に保てるか**で 2 種類に分かれます。保てるものが confidential client、保てないものが public client です。ブラウザ上のアプリやスマホアプリは配布物から秘密が取り出されるため public になります。",
+   "thread": [
+    "OAuth 2.1 ドラフトは、実装の形をウェブアプリケーション、ブラウザベースのアプリケーション、ネイティブアプリケーションの 3 つに分けています。",
+    "ブラウザベースやネイティブのアプリが client credentials を持ちたいときは、BFF (5 章) や動的クライアント登録を使うよう示されています。",
+    "「クライアントシークレットを埋め込めば confidential」とはなりません。秘密が漏れない場所にあるかが基準です。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 2.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.1",
+     "note": "クライアント種別とアプリケーションの 3 分類 (ドラフト)"
+    },
+    {
+     "title": "RFC 6749 Section 2.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-2.1",
+     "note": "confidential と public の定義"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "confidential client と public client を分ける基準はどれか？",
+     "a": "基準はクライアント自身が秘密を守れるかです。ブラウザ上のアプリやネイティブアプリは配布物から秘密を取り出せるため public として扱います。",
+     "choices": [
+      "資格情報を秘密に保てるかどうか",
+      "クライアントが自社製か第三者製か",
+      "通信に HTTPS を使うかどうか",
+      "リフレッシュトークンを使うかどうか"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roles-3",
+   "chapter": "roles",
+   "status": "draft",
+   "text": "client_id は秘密ではありません。OAuth 2.1 ドラフトは、client_id **だけで**クライアント認証をしてはならない (MUST NOT) と定めています。公開情報なので、知っているだけでは本人の証明になりません。",
+   "thread": [
+    "本人の証明には、client_secret のほか、mTLS や private_key_jwt といった資格情報を使います。RFC 9700 は、これらの非対称な方式を推奨 (RECOMMENDED) しています。",
+    "共有秘密は、漏れると誰でもそのクライアントになりすませます。非対称鍵なら、認可サーバーには公開鍵しか置かれません。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 2.2",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.2",
+     "note": "client_id は秘密でなく単独で認証に使えない (ドラフト)"
+    },
+    {
+     "title": "RFC 9700 Section 2.5",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.5",
+     "note": "非対称なクライアント認証の推奨"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "client_id の扱いとして、OAuth 2.1 ドラフトに合うのはどれか？",
+     "a": "client_id は認可リクエストの URL にも載る公開情報です。ドラフトは、これだけでクライアント認証をしてはならないと定めています。",
+     "choices": [
+      "秘密ではないので、単独で認証に使ってはならない",
+      "秘密なので、画面や URL に出してはならない",
+      "認可サーバーが発行するパスワードである",
+      "毎回ランダムに作り直さなければならない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "roles-4",
+   "chapter": "roles",
+   "status": "draft",
+   "text": "リダイレクト URI は**事前登録し、完全一致で比較**します。認可コードの届け先をずらされないためで、パターンや前方一致は許されません。例外は、ループバック URI のポート番号だけです。",
+   "thread": [
+    "OAuth 2.1 ドラフトは、完全な URI を登録することと、比較を単純な文字列一致で行うことを求めています。",
+    "緩い照合を許すと、攻撃者の指定した宛先へコードが送られるおそれがあります。攻撃の詳細はトピック 09 で扱います。",
+    "RFC 9700 は、リダイレクト URI に http を使うことを、ループバックを除いて認めていません。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 2.3.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.3.1",
+     "note": "完全一致と、ループバックのポートだけが例外 (ドラフト)"
+    },
+    {
+     "title": "RFC 9700 Section 2.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1",
+     "note": "完全一致と、オープンリダイレクタを置かないこと"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "リダイレクト URI の照合として正しいのはどれか？",
+     "a": "コードの届け先をずらさせないため、事前登録した URI との完全一致で比べます。例外として許されるのは、ループバック URI のポート番号の違いだけです。",
+     "choices": [
+      "登録済みの URI と完全一致で比較する",
+      "登録ドメインで始まれば前方一致で許す",
+      "ホスト名だけ一致すればパスは問わない",
+      "実行時に client が自由に指定する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "code-flow-1",
+   "chapter": "code-flow",
+   "status": "draft",
+   "text": "認可コードフローは、**ブラウザ経由で渡すのは使い捨てのコードだけ**にし、トークンはクライアントが認可サーバーへ直接出向いて受け取る設計です。URL や履歴にトークンを残さないためです。",
+   "thread": [
+    "流れは、認可リクエスト、利用者の認証と承認、リダイレクトでコードを返す、クライアントがトークンエンドポイントでコードを交換する、の順です。",
+    "コードは短命で、OAuth 2.1 ドラフトは最大 10 分を推奨しています。使えるのは 1 回です。",
+    "RFC 6749 は、コードが 2 回使われたら拒否しなければならず (MUST)、そのコードで発行済みのトークンは取り消すべき (SHOULD) としています。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 4.1.2",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.2",
+     "note": "コードの短命化と束縛 (ドラフト)"
+    },
+    {
+     "title": "RFC 6749 Section 4.1.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-4.1.2",
+     "note": "コードの再利用への対処"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "認可コードフローで、認可コードの扱いとして正しいのはどれか？",
+     "a": "コードはトークンと引き換えるための短命の引換券で、再利用されたら拒否します。リソースにアクセスするのはアクセストークンです。",
+     "choices": [
+      "短命で、使えるのは 1 回だけにする",
+      "長寿命にして、繰り返し再利用できるようにする",
+      "クライアントシークレットとして保管する",
+      "リソースサーバーへ送ってデータを取得する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "code-flow-2",
+   "chapter": "code-flow",
+   "status": "draft",
+   "text": "**PKCE** (ピクシー) は、盗まれた認可コードを使えなくする仕組みです。クライアントが毎回乱数 (code_verifier) を作り、そのハッシュ (code_challenge) を認可リクエストに付け、交換時に元の値を示します。",
+   "thread": [
+    "動機は、悪意あるアプリが同じカスタム URI スキームを登録して、コードを横取りする問題でした。コードだけ盗んでも、verifier を知らなければ交換できません。",
+    "code_verifier は 43〜128 文字です。OAuth 2.1 ドラフトは、32 バイトの乱数を base64url にした 43 文字を推奨しています。",
+    "RFC 7636 は、少なくとも 256 ビットのエントロピーを求めています。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 7636 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc7636#section-1",
+     "note": "横取りされたコードへの対策という動機"
+    },
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 4.1.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.1",
+     "note": "verifier の長さと推奨形式 (ドラフト)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "PKCE で、認可コードが盗まれても悪用されにくいのはなぜか？",
+     "a": "認可リクエストにはハッシュ (challenge) しか載らず、交換には元の verifier が要ります。コードだけを盗んだ攻撃者は verifier を知りません。",
+     "choices": [
+      "交換時に、最初に作った乱数 (verifier) の提示が要るから",
+      "コードが盗まれると自動で失効するから",
+      "コードが暗号化されて送られるから",
+      "交換時に利用者がパスワードを再入力するから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "code-flow-3",
+   "chapter": "code-flow",
+   "status": "draft",
+   "text": "PKCE の方式は **S256** (SHA-256) だけを使います。plain は verifier をそのまま送るため、リクエストを盗み見られると意味を失います。OAuth 2.1 ドラフトでは plain は削除されています。",
+   "thread": [
+    "RFC 7636 では S256 の対応が必須で、plain は S256 を使えないクライアント向けの例外です。method を省略すると plain 扱いになります。",
+    "RFC 9700 は、S256 だけが verifier を露出しない方式だと述べ、認可サーバーに PKCE 非対応への格下げを防ぐことも求めています。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 7636 Section 4.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc7636#section-4.2",
+     "note": "S256 は必須実装、plain は例外"
+    },
+    {
+     "title": "RFC 9700 Section 2.1.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1",
+     "note": "S256 だけが verifier を露出しない"
+    },
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 4.1.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.1.1",
+     "note": "plain の削除 (ドラフト)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "PKCE で plain 方式を避けるのはなぜか？",
+     "a": "plain では challenge と verifier が同じ値です。認可リクエストを盗み見られると、攻撃者は verifier も手に入れます。S256 でも交換時に verifier は送ります。",
+     "choices": [
+      "verifier が認可リクエストにそのまま載り、保護にならないから",
+      "plain は暗号化が重く、遅いから",
+      "plain は public client で使えないから",
+      "S256 は verifier を送らなくてよいから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "code-flow-4",
+   "chapter": "code-flow",
+   "status": "draft",
+   "text": "PKCE は、public client では**必須** (MUST)、confidential client でも推奨 (RECOMMENDED) です。OAuth 2.1 ドラフトはさらに、クライアントが認可リクエストに付けることを必須にし、認可サーバー側で強制する形が最も強いとしています。",
+   "thread": [
+    "RFC 9700 は、認可サーバーに PKCE の対応を求めています (MUST)。クライアントの側では、public が MUST、confidential は RECOMMENDED です。",
+    "ドラフトは、confidential client が OIDC の nonce を正しく扱うとき、認可サーバーがそれを十分に確信できるなら例外を認めています。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 2.1.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1",
+     "note": "public は MUST、confidential は RECOMMENDED"
+    },
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 7.5.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-7.5.1",
+     "note": "必須の例外条件 (ドラフト)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 9700 での PKCE の扱いとして正しいのはどれか？",
+     "a": "public client の PKCE は MUST、confidential client は RECOMMENDED です。認可サーバーは PKCE に対応しなければなりません。",
+     "choices": [
+      "public client は必須、confidential client は推奨",
+      "confidential client だけ必須",
+      "どのクライアントでも任意",
+      "ネイティブアプリでだけ必須"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "code-flow-5",
+   "chapter": "code-flow",
+   "status": "draft",
+   "text": "**state** は、認可リクエストとコールバックを結び付ける値で、他人のコードを自分のセッションに流し込まれる CSRF を防ぎます。ただし CSRF の防止手段は state だけではありません。",
+   "thread": [
+    "OAuth 2.1 ドラフトは、クライアントが CSRF を防がなければならない (MUST) とし、PKCE か OIDC の nonce で防いでもよい、そうでなければ state を使う、としています。",
+    "複数の認可サーバーを扱うクライアントは、mix-up (取り違え) の防御も必要です (MUST)。認可レスポンスの iss パラメーターで、どの認可サーバーから来たかを確かめます。",
+    "攻撃の詳細はトピック 09 で扱います。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 2.3.3",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.3.3",
+     "note": "CSRF 対策の選択肢 (ドラフト)"
+    },
+    {
+     "title": "RFC 9700 Section 2.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1",
+     "note": "mix-up 対策が必須であること"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OAuth 2.1 ドラフトでの CSRF 対策の説明として正しいのはどれか？",
+     "a": "クライアントは CSRF を防がなければなりません (MUST)。手段は PKCE か nonce で足りるなら、それでも構いません。そうでなければ state を使います。",
+     "choices": [
+      "PKCE や OIDC の nonce で防げるなら、state は必須ではない",
+      "CSRF 対策は state だけが認められている",
+      "CSRF 対策は推奨にとどまり、省略してよい",
+      "CSRF 対策は認可サーバーだけの責務である"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens-1",
+   "chapter": "tokens",
+   "status": "draft",
+   "text": "**スコープ** (scope) は、トークンが許す権限の範囲を示す文字列です。空白区切りで、大文字小文字を区別します。意味を決めるのは認可サーバーで、仕様は個々の値を定めていません。",
+   "thread": [
+    "RFC 6749 の定義では、スコープは空白区切りの文字列の並びで、それぞれ大文字小文字を区別します。",
+    "権限は最小にすべき (SHOULD) です。RFC 9700 は、アクセストークンの権限を用途に必要な最小限に絞るべきだとしています。漏れたときの影響を減らすためです。",
+    "アクセストークンの中身はクライアントにとって不透明 (opaque) な文字列で、クライアントは中身を解釈しません。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6749 Section 3.3",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-3.3",
+     "note": "スコープの書式と意味の決め方"
+    },
+    {
+     "title": "RFC 9700 Section 2.3",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.3",
+     "note": "権限の最小化とオーディエンス制限"
+    },
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 1.4",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.4",
+     "note": "アクセストークンは不透明 (ドラフト)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 6749 での scope の書式はどれか？",
+     "a": "scope は空白区切りの文字列のリストで、各文字列は大文字小文字を区別します。値の意味は認可サーバーが決めます。",
+     "choices": [
+      "空白区切りで、大文字小文字を区別する",
+      "カンマ区切りで、大文字小文字は区別しない",
+      "JSON 配列で、順序に意味がある",
+      "URL で、ドメイン名を含む必要がある"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens-2",
+   "chapter": "tokens",
+   "status": "draft",
+   "text": "アクセストークンは**短命**にします。漏れたときの被害期間を縮めるためです。短い寿命でも使い続けられるよう、長寿命の**リフレッシュトークン**で新しいアクセストークンを受け取ります。",
+   "thread": [
+    "リフレッシュトークンを送る先は認可サーバーだけで、リソースサーバーには送りません。発行自体も任意です。",
+    "認可サーバーは、パスワード変更やログアウトの後にリフレッシュトークンを失効させてもよい (MAY) とされ、無操作が続いたら期限切れにすべき (SHOULD) とされています。",
+    "この「長寿命の資格情報」の保護が、次のポストのテーマです。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 1.3.2",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1.3.2",
+     "note": "リフレッシュトークンは認可サーバーだけへ、発行は任意 (ドラフト)"
+    },
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 4.3.3",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.3",
+     "note": "失効と無操作での期限切れ (ドラフト)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "リフレッシュトークンの送り先として正しいのはどれか？",
+     "a": "リフレッシュトークンは新しいアクセストークンの取得にだけ使い、認可サーバーに送ります。リソースサーバーに送るのはアクセストークンです。",
+     "choices": [
+      "認可サーバーのトークンエンドポイントだけ",
+      "リソースサーバーの API",
+      "どちらのサーバーにも送ってよい",
+      "ブラウザの URL のクエリ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens-3",
+   "chapter": "tokens",
+   "status": "draft",
+   "text": "public client のリフレッシュトークンは、**送信者制約** (DPoP か mTLS) か**ローテーション**のどちらかが必須 (MUST) です。盗まれても、盗んだ側がそのまま使えないようにするためです。",
+   "thread": [
+    "ローテーションは、更新のたびに新しいリフレッシュトークンを発行して古いものを無効にする方式です。",
+    "古いトークンが再び使われたら、認可サーバーは盗難を疑って認可 (グラント) ごと取り消します。代償は、正規のクライアントも再認可が必要になることです。",
+    "応答が途中で失われると、クライアントは新しいトークンを受け取れません。この副作用も仕様が挙げています。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 2.2.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.2.2",
+     "note": "public client の MUST"
+    },
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 4.3.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-4.3.1",
+     "note": "再利用検知でグラントを取り消す (ドラフト)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "リフレッシュトークンのローテーションで、古いトークンが再利用されたとき何が起きるか？",
+     "a": "古いトークンは使えないはずなので、使われたこと自体が盗難の合図です。認可サーバーはグラントを取り消し、正規のクライアントも再認可が必要になります。",
+     "choices": [
+      "認可サーバーが盗難を疑い、グラントを取り消す",
+      "古いトークンがもう一度そのまま使える",
+      "リソースサーバーが利用者に通知する",
+      "クライアントが自動で新しい client_id を得る"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens-4",
+   "chapter": "tokens",
+   "status": "draft",
+   "text": "ベアラートークン (bearer token) は、**持っているだけで使える**資格情報です。送るときは Authorization ヘッダーを使います。URL のクエリに載せると、アクセスログなどに残ります。",
+   "thread": [
+    "RFC 6750 は、送り方を 3 つ定めています。Authorization ヘッダーはリソースサーバーが対応しなければならず (MUST)、クライアントも推奨 (SHOULD) です。フォームボディは SHOULD NOT、URI クエリも SHOULD NOT です。",
+    "RFC 9700 は、持っているだけで使えてしまう欠点を埋めるため、アクセストークンの送信者制約 (mTLS、DPoP) を推奨しています。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6750 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc6750#section-2",
+     "note": "3 つの送り方と推奨度"
+    },
+    {
+     "title": "RFC 9700 Section 2.2.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.2.1",
+     "note": "送信者制約の推奨"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ベアラートークンの送り方として推奨されるのはどれか？",
+     "a": "RFC 6750 は Authorization ヘッダーを基本とします。クエリは URL がログなどに残るため SHOULD NOT です。",
+     "choices": [
+      "Authorization ヘッダーに載せる",
+      "URL のクエリパラメーターに載せる",
+      "Referer ヘッダーに載せる",
+      "Cookie に平文で載せる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clients-1",
+   "chapter": "clients",
+   "status": "draft",
+   "text": "サーバーサイドのウェブアプリは confidential client で、**認可コードフロー**を使います。コードの交換時にクライアント認証を行い、トークンはサーバー内だけに置けるため、最も安全に扱えます。",
+   "thread": [
+    "加えて PKCE も付けます (RFC 9700 では推奨、OAuth 2.1 ドラフトでは原則必須)。",
+    "サーバーが利用者のブラウザと持つセッションは、トークンとは別の問題です。トピック 05 のセッションと混同しないでください。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 2.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-2.1",
+     "note": "ウェブアプリケーションの分類 (ドラフト)"
+    },
+    {
+     "title": "RFC 9700 Section 2.1.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1",
+     "note": "confidential client の PKCE"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "サーバーサイドのウェブアプリがトークンを安全に扱える理由は？",
+     "a": "資格情報とトークンをサーバー内で持てる (confidential) ため、利用者のブラウザにトークンが露出しません。",
+     "choices": [
+      "トークンと資格情報を、ブラウザに出さずサーバー内に置ける",
+      "サーバーは HTTPS を使うから",
+      "ブラウザがトークンを暗号化するから",
+      "認可サーバーが自動で署名するから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clients-2",
+   "chapter": "clients",
+   "status": "draft",
+   "text": "ブラウザだけで動く SPA では、**BFF** (Backend For Frontend) が最も堅い構成です。トークンをブラウザに置かず、サーバー側の confidential client が持ち、ブラウザには Cookie のセッションだけを渡します。",
+   "thread": [
+    "RFC 10017 (ブラウザベースアプリの BCP) は、BFF、トークン仲介バックエンド、純粋なブラウザクライアントの順に、安全性の高い順で並べています。",
+    "純粋なブラウザクライアントは、悪意ある JavaScript が動く場合の攻撃シナリオのすべてに弱いと書かれています。",
+    "BFF でも、攻撃者のコードがブラウザで動けば BFF 経由で API を呼べます。トークン自体は盗まれませんが、万能ではありません。",
+    "以前は draft として参照されていましたが、現在は RFC 10017 として発行されています。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 10017 Section 6.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc10017#section-6.1",
+     "note": "BFF の構成と限界"
+    },
+    {
+     "title": "RFC 10017 Section 5.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc10017#section-5.1",
+     "note": "悪意ある JavaScript の攻撃シナリオ"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SPA で BFF を使う主な利点はどれか？",
+     "a": "BFF はトークンをサーバー側に閉じ込めます。ただし、攻撃者のコードが動けば BFF 経由で API を呼べるため、攻撃を完全には防げません。",
+     "choices": [
+      "トークンをブラウザに置かずに済む",
+      "悪意ある JavaScript が動いても API を呼ばれない",
+      "認可サーバーが不要になる",
+      "Cookie が一切要らなくなる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clients-3",
+   "chapter": "clients",
+   "status": "draft",
+   "text": "ネイティブアプリは、**外部のユーザーエージェント** (システムのブラウザ) で認可を行い、**PKCE** を使います。アプリ内の埋め込みブラウザだと、ホストアプリが利用者の入力を覗けてしまうためです。",
+   "thread": [
+    "RFC 8252 は、外部ユーザーエージェントの使用を MUST、public なネイティブクライアントの PKCE を MUST としています。アプリ内ブラウザタブは推奨されています。",
+    "リダイレクト先は、逆ドメイン名のカスタムスキーム、https のクレーム済み URI (推奨 SHOULD)、ループバックの 3 種類です。https の URI が推奨なのは、他のアプリに横取りされにくいからです。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8252 Section 8.12",
+     "url": "https://www.rfc-editor.org/rfc/rfc8252#section-8.12",
+     "note": "埋め込みユーザーエージェントの危険"
+    },
+    {
+     "title": "RFC 8252 Section 7",
+     "url": "https://www.rfc-editor.org/rfc/rfc8252#section-7",
+     "note": "リダイレクト URI の 3 種類"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ネイティブアプリで埋め込みブラウザを避けるのはなぜか？",
+     "a": "埋め込みユーザーエージェントでは、ホストアプリが入力内容を観察できるため、RFC 8252 は外部ユーザーエージェントを MUST としています。",
+     "choices": [
+      "ホストアプリが利用者の資格情報を取得できてしまうから",
+      "埋め込みブラウザは HTTPS に対応しないから",
+      "埋め込みブラウザは PKCE を使えないから",
+      "リフレッシュトークンが発行されないから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clients-4",
+   "chapter": "clients",
+   "status": "draft",
+   "text": "入力手段の乏しい機器 (テレビなど) には **device flow** を使います。機器は短いユーザーコードを表示し、利用者は別の端末のブラウザでそれを入力して承認します。機器はトークンを得るまで待ち受けます。",
+   "thread": [
+    "機器はデバイス認可エンドポイントから device_code、user_code、verification_uri などを受け取り、トークンエンドポイントを一定間隔 (既定 5 秒) で問い合わせます。",
+    "待ち中は authorization_pending、速すぎれば slow_down (間隔を 5 秒増やす) が返ります。",
+    "悪用の例は、攻撃者が自分の機器のコードを被害者に承認させる手口です。RFC は、利用者に承認対象の機器を確認させる緩和策を示しています。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8628 Section 3.5",
+     "url": "https://www.rfc-editor.org/rfc/rfc8628#section-3.5",
+     "note": "ポーリングとエラーコード"
+    },
+    {
+     "title": "RFC 8628 Section 5.4",
+     "url": "https://www.rfc-editor.org/rfc/rfc8628#section-5.4",
+     "note": "リモートフィッシングの緩和"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "device flow で、機器がトークンを得るまでの動きはどれか？",
+     "a": "機器は user_code を見せ、利用者は別端末で承認します。その間、機器は device_code でトークンエンドポイントを問い合わせます。",
+     "choices": [
+      "user_code を表示し、トークンエンドポイントを定期的に問い合わせる",
+      "機器のブラウザで認可コードを受け取る",
+      "利用者のパスワードを機器に入力させる",
+      "機器がリダイレクト URI で待ち受ける"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clients-5",
+   "chapter": "clients",
+   "status": "draft",
+   "text": "**client credentials** は、利用者のいないバックエンド同士の通信で、**クライアント自身の資格で**トークンを得る方式です。confidential client だけが使えます。",
+   "thread": [
+    "RFC 6749 は、client credentials グラントは confidential client だけが使う (MUST) と定めています。",
+    "利用者の承認がないため、スコープは「そのクライアントに許したこと」を表します。利用者の代理で動く API には向きません。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6749 Section 4.4",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-4.4",
+     "note": "client credentials グラントと confidential 限定"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "client credentials グラントを使えるのはどれか？",
+     "a": "利用者が関わらず、クライアント自身の資格だけで認証するため、秘密を守れる confidential client に限られます。",
+     "choices": [
+      "confidential client のみ",
+      "public client のみ",
+      "すべてのクライアント",
+      "利用者が承認したクライアントのみ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "clients-6",
+   "chapter": "clients",
+   "status": "draft",
+   "text": "パスワードを直接クライアントに渡す **ROPC** (リソースオーナー パスワード クレデンシャル) は、使ってはなりません (MUST NOT)。資格情報が漏れ、多要素認証にも対応できないためです。",
+   "thread": [
+    "RFC 9700 は理由として、資格情報の露出、2 要素認証や WebAuthn に対応できないこと、利用者が別の場所で資格情報を入力する習慣が付くこと、を挙げています。",
+    "インプリシットグラントも、アクセストークンを認可レスポンスで返すため SHOULD NOT です。OAuth 2.1 ドラフトは、両方を取り除いています。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 2.4",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.4",
+     "note": "ROPC の MUST NOT と理由"
+    },
+    {
+     "title": "RFC 9700 Section 2.1.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2",
+     "note": "インプリシットの SHOULD NOT"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 9700 が ROPC を MUST NOT とする理由として挙げているのはどれか？",
+     "a": "資格情報がクライアントを通ること、強い認証に対応できないこと、入力習慣が悪化することが理由です。",
+     "choices": [
+      "WebAuthn などの強い認証に対応できないから",
+      "トークンの有効期限を設定できないから",
+      "リダイレクトが必要で実装が重いから",
+      "リフレッシュトークンを発行できないから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "resource-server-1",
+   "chapter": "resource-server",
+   "status": "draft",
+   "text": "不透明なトークンは、リソースサーバーが認可サーバーの **introspection エンドポイント**へ問い合わせて検証します。応答の `active` が true なら有効で、期限やスコープなどの情報も得られます。",
+   "thread": [
+    "RFC 7662 では、リクエストは token (と任意の token_type_hint) を POST します。応答は active が必須で、scope、client_id、exp、sub、aud などは任意です。",
+    "このエンドポイントはトークンの総当たり探索から守らなければならず (MUST)、クライアント認証かベアラートークンで保護します。",
+    "応答はキャッシュできますが、失効の反映が遅れます。鮮度とのトレードオフです。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 7662 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc7662#section-2",
+     "note": "リクエスト、応答、保護要件"
+    },
+    {
+     "title": "RFC 7662 Section 4",
+     "url": "https://www.rfc-editor.org/rfc/rfc7662#section-4",
+     "note": "キャッシュとセキュリティ上の考慮"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "introspection の応答で必須とされているのはどれか？",
+     "a": "RFC 7662 の応答で必須なのは active だけです。scope、sub、exp、aud などは任意です。",
+     "choices": [
+      "active",
+      "scope",
+      "sub",
+      "exp"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "resource-server-2",
+   "chapter": "resource-server",
+   "status": "draft",
+   "text": "アクセストークンを JWT にする場合は、RFC 9068 の形式にそろえます。リソースサーバーは問い合わせなしで検証できますが、**検証項目は自分で守る**必要があります。",
+   "thread": [
+    "JWT のヘッダーの typ は `at+jwt` です。署名は非対称が推奨で、alg none は禁止です。必須の claim は iss、exp、aud、sub、client_id、iat、jti です。",
+    "リソースサーバーは typ、iss、aud、署名と alg、exp を確認し、失敗したら invalid_token を返します。",
+    "typ を明示するのは、ID トークンをアクセストークンとして受理する取り違えを防ぐためです (08 章で ID トークンを扱います)。",
+    "引き換えに、発行後の失効が即座には反映されません。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9068 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9068#section-2",
+     "note": "typ、署名、必須 claim"
+    },
+    {
+     "title": "RFC 9068 Section 4",
+     "url": "https://www.rfc-editor.org/rfc/rfc9068#section-4",
+     "note": "リソースサーバーの検証項目"
+    },
+    {
+     "title": "RFC 9068 Section 5",
+     "url": "https://www.rfc-editor.org/rfc/rfc9068#section-5",
+     "note": "typ で ID トークンとの取り違えを防ぐ"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 9068 が JWT アクセストークンの typ を `at+jwt` とする主な目的は？",
+     "a": "typ で用途を明示し、別用途の JWT を受理してしまう混同を防ぎます。",
+     "choices": [
+      "ID トークンなど別の JWT との取り違えを防ぐ",
+      "署名アルゴリズムを選択する",
+      "トークンを暗号化して秘匿する",
+      "有効期限を短く固定する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "resource-server-3",
+   "chapter": "resource-server",
+   "status": "draft",
+   "text": "リソースサーバーは、トークンの**宛先 (aud)** が自分であることを確認しなければなりません (MUST)。そうしないと、別のリソースサーバー向けに発行されたトークンで、自分の API が使えてしまうからです。",
+   "thread": [
+    "RFC 9700 は、アクセストークンを特定のリソースサーバーに限定すべき (SHOULD) とし、各リソースサーバーが自分宛てかを検証して、違えば拒否しなければならない (MUST) としています。",
+    "宛先の指定には、RFC 8707 の `resource` パラメーターが使えます。絶対 URI で、フラグメントは含みません。認可サーバーは、これで宛先を絞るべき (SHOULD) とされています。",
+    "解決できないリソースには、invalid_target エラーが返されます。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 2.3",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.3",
+     "note": "オーディエンス制限と検証義務"
+    },
+    {
+     "title": "RFC 8707 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc8707#section-2",
+     "note": "resource パラメーターと invalid_target"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "リソースサーバーがトークンの aud を確認するのはなぜか？",
+     "a": "aud は発行先の宛先を示します。自分宛てでないトークンを拒否することで、別の API 向けのトークンの使い回しを防ぎます。",
+     "choices": [
+      "他のリソース向けのトークンの流用を拒否するため",
+      "トークンの署名を検証するため",
+      "利用者のパスワードを確認するため",
+      "トークンの有効期限を延ばすため"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "resource-server-4",
+   "chapter": "resource-server",
+   "status": "draft",
+   "text": "**失効** (revocation) は、クライアントが不要になったトークンを認可サーバーに無効にさせる仕組みです。リフレッシュトークンの失効は対応が必須 (MUST)、アクセストークンは推奨 (SHOULD) です。",
+   "thread": [
+    "リフレッシュトークンを失効させると、同じグラントのアクセストークンも無効にすべき (SHOULD) です。",
+    "応答は、無効なトークンを送っても 200 です。トークンが有効かどうかを探れないようにするためです。503 は「まだ有効かもしれない」を意味します。",
+    "未対応の種類のトークンには unsupported_token_type が返ります。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 7009 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc7009#section-2",
+     "note": "失効リクエストと応答の扱い"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "無効なトークンの失効を依頼されたとき、RFC 7009 では何を返すか？",
+     "a": "無効なトークンでも 200 を返します。有効性を外部から探れないようにする意図です。",
+     "choices": [
+      "200 を返す",
+      "401 を返す",
+      "404 を返す",
+      "400 の invalid_token を返す"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "resource-server-5",
+   "chapter": "resource-server",
+   "status": "draft",
+   "text": "保護リソースがトークンを拒否するときは、`WWW-Authenticate` ヘッダーで理由を伝えます。**invalid_token は 401、insufficient_scope は 403、invalid_request は 400** です。",
+   "thread": [
+    "invalid_token は期限切れや失効などで、クライアントは新しいトークンを取りに行けます。",
+    "insufficient_scope はスコープ不足で、トークンの再取得だけでは直りません。必要なスコープで認可し直す必要があります。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6750 Section 3",
+     "url": "https://www.rfc-editor.org/rfc/rfc6750#section-3",
+     "note": "WWW-Authenticate と HTTP ステータス"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "スコープが足りないトークンで API を呼んだとき、返るのはどれか？",
+     "a": "スコープ不足は insufficient_scope で、HTTP ステータスは 403 です。無効なトークンは 401 の invalid_token です。",
+     "choices": [
+      "403 と insufficient_scope",
+      "401 と invalid_token",
+      "400 と invalid_request",
+      "404 と not_found"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "modern-1",
+   "chapter": "modern",
+   "status": "draft",
+   "text": "**OAuth 2.1** は、OAuth 2.0 と、その後に積み重なったベストプラクティスを 1 つの仕様にまとめる取り組みです。現時点ではまだ**ドラフト**で、承認されれば RFC 6749 と 6750 を置き換える (Obsoletes) 予定です。",
+   "thread": [
+    "取り込まれる内容は、PKCE の必須化、リダイレクト URI の完全一致、インプリシットと ROPC の削除などです。",
+    "仕様として固定されていないため、「OAuth 2.1 で必須」と書くときは、ドラフトの記述であることを区別します。",
+    "今すぐ従うべき拠り所は、RFC として発行済みの RFC 9700 です。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17",
+     "note": "ドラフトの状態と、置き換え対象"
+    },
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 10.1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-10.1",
+     "note": "インプリシットの削除 (ドラフト)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OAuth 2.1 の現在の位置づけとして正しいのはどれか？",
+     "a": "draft-ietf-oauth-v2-1 は、ドラフトの段階です。2.0 の内容とベストプラクティスを統合するもので、新しいプロトコルではありません。",
+     "choices": [
+      "まだドラフトで、承認されれば 6749 などを置き換える",
+      "すでに RFC として発行されている",
+      "OAuth 2.0 と別の独立したプロトコルである",
+      "OpenID Connect の後継規格である"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "modern-2",
+   "chapter": "modern",
+   "status": "draft",
+   "text": "**RFC 9700** (OAuth 2.0 Security BCP) は、発行済みのベストプラクティスです。PKCE、完全一致のリダイレクト、mix-up 対策、送信者制約トークンなどを、必須 (MUST) と推奨 (SHOULD) に分けて示しています。",
+   "thread": [
+    "必須の例: public client の PKCE、ROPC の禁止 (MUST NOT)、リソースサーバーの aud 検証、複数の認可サーバーでの mix-up 対策。",
+    "推奨の例: インプリシットの不使用 (SHOULD NOT)、アクセストークンの送信者制約、メタデータ (RFC 8414) の公開、非対称なクライアント認証。",
+    "認可エンドポイントでは CORS に対応してはなりません (MUST NOT)。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2",
+     "note": "推奨事項の一覧と、MUST / SHOULD の区別"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 9700 で推奨 (SHOULD NOT) にとどまり、禁止 (MUST NOT) ではないのはどれか？",
+     "a": "インプリシットは SHOULD NOT、ROPC は MUST NOT です。OAuth 2.1 ドラフトはどちらも削除しています。",
+     "choices": [
+      "インプリシットグラントの使用",
+      "ROPC グラントの使用",
+      "http のリダイレクト URI (ループバックを除く)",
+      "認可エンドポイントでの CORS 対応"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "modern-3",
+   "chapter": "modern",
+   "status": "draft",
+   "text": "**もう使わない方式**を整理します。ROPC は禁止、インプリシットは非推奨で、どちらも OAuth 2.1 ドラフトから削除されています。代わりに、認可コード + PKCE を使います。",
+   "thread": [
+    "インプリシットは、認可レスポンスでアクセストークンを直接返します。リフレッシュトークンも、クライアント認証もありません。",
+    "RFC 6749 の 10.16 は、インプリシットでアクセストークンを流用した成りすましを指摘しています。トークンがクライアント向けに発行されたかを確かめる手段 (オーディエンス制限など) がないと、認証には使ってはなりません。",
+    "ブラウザだけの構成では、認可コード + PKCE が代替で、さらに堅くするなら BFF です。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6749 Section 10.16",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-10.16",
+     "note": "インプリシットでの成りすまし"
+    },
+    {
+     "title": "RFC 9700 Section 2.1.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2",
+     "note": "インプリシットを使わない"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "インプリシットグラントの代わりに推奨される方式は？",
+     "a": "トークンをブラウザ経由で返さない認可コードフローに PKCE を付ける方式が代替です。ROPC は禁止、client credentials は利用者のいない用途向けです。",
+     "choices": [
+      "認可コードフロー + PKCE",
+      "ROPC グラント",
+      "client credentials グラント",
+      "平文パスワードを送る Basic 認証"
+     ]
+    }
+   ]
+  }
+ ]
+}

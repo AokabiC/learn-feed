@@ -1,995 +1,934 @@
 {
-  "id": "auth-attacks",
-  "title": "認証・認可への攻撃と防御",
-  "icon": "⚔️",
-  "color": "#f4212e",
-  "level": 3,
-  "description": "パスワード、MFA、セッション、OAuth / OIDC、JWT、SAML、認可、WebAuthn の実装ミスまで、攻撃が成立する仕組みと防御の検証ポイントを一次資料から学ぶ (L3)",
-  "chapters": [
+ "id": "auth-attacks",
+ "title": "認証と連携への攻撃",
+ "icon": "🛡️",
+ "color": "#f4212e",
+ "description": "認証・セッション・OAuth・JWT・アカウント回復の各仕組みのどこが狙われ、何で防ぐのかを、対策とセットで学ぶ。",
+ "level": 3,
+ "chapters": [
+  {
+   "id": "threat-model",
+   "title": "1. 認証の脅威モデル",
+   "explain": {
+    "q": "認証への攻撃を「脅威モデル」で整理する意味を説明すると？",
+    "points": [
+     "攻撃者が何をできるか (能力) を先に決めると、どの対策がどの攻撃に効くかを対応づけられる",
+     "認証器の盗難・推測・フィッシングなど脅威の種類ごとに、緩和策が異なる",
+     "緩和 (Mitigate)・排除・転嫁・受容から、対応を意識して選ぶ"
+    ]
+   }
+  },
+  {
+   "id": "credential",
+   "title": "2. 資格情報への総当たり",
+   "explain": {
+    "q": "資格情報への総当たり系攻撃と、その防御の考え方を説明すると？",
+    "points": [
+     "ブルートフォース、クレデンシャルスタッフィング、パスワードスプレーは、狙う対象と試行の形が違う",
+     "単一の対策では破られるため、MFA を軸に、複数の層で防ぐ",
+     "ロックアウトやエラー表示は、設計次第で別の弱点 (DoS、アカウント存在の漏えい) になる"
+    ]
+   }
+  },
+  {
+   "id": "phishing",
+   "title": "3. フィッシングと MFA の突破",
+   "explain": {
+    "q": "フィッシングや MFA の突破が成立する仕組みと、耐性のある対策を説明すると？",
+    "points": [
+     "手入力するワンタイムコードは、偽サイトにも入力できてしまう (セッションに結びつかない)",
+     "正規サイトとの結びつき (チャネルバインディング、検証者名のバインディング) があると耐性が出る",
+     "承認だけの通知は認証疲労を招くため、番号の照合など方式を選ぶ"
+    ]
+   }
+  },
+  {
+   "id": "session-attacks",
+   "title": "4. セッションへの攻撃",
+   "explain": {
+    "q": "セッションを狙う攻撃と、その防御を説明すると？",
+    "points": [
+     "セッション固定は、認証前に決まった ID を認証後も使わせる。権限変更のたびに ID を再発行して防ぐ",
+     "盗まれた ID は持ち主として扱われるため、属性・有効期限・サーバー側の無効化で被害を縮める",
+     "ログイン CSRF は、攻撃者のアカウントへ被害者をログインさせる。認証前のトークンで防ぐ"
+    ]
+   }
+  },
+  {
+   "id": "oauth-attacks",
+   "title": "5. OAuth と OIDC への攻撃",
+   "explain": {
+    "q": "OAuth への主な攻撃と、RFC 9700 が示す対策を説明すると？",
+    "points": [
+     "リダイレクト URI は完全一致で検証し、オープンリダイレクターを作らない",
+     "認可コードの横取りや注入には PKCE、複数の認可サーバーを使う混同には iss を使う",
+     "トークンの漏えいは、送信者制約 (mTLS / DPoP) や漏えい経路を塞ぐことで被害を減らす"
+    ]
+   }
+  },
+  {
+   "id": "jwt-attacks",
+   "title": "6. JWT への攻撃",
+   "explain": {
+    "q": "JWT の検証で起きる攻撃と、検証側の対策を説明すると？",
+    "points": [
+     "alg を信用して検証すると、none への変更や、公開鍵を HMAC の鍵にされる取り違えが起きる",
+     "kid や jku などのヘッダーは、攻撃者が操作できる入力として扱う",
+     "iss・aud・typ を検証し、別種類の JWT との取り違えを防ぐ"
+    ]
+   }
+  },
+  {
+   "id": "recovery-attacks",
+   "title": "7. アカウント回復への攻撃",
+   "explain": {
+    "q": "アカウント回復が攻撃の入口になる理由と、設計の対策を説明すると？",
+    "points": [
+     "回復は、強い認証を迂回できる経路になる。弱い要素で別の要素を取り戻させない",
+     "再設定は、応答の統一・単回使用のトークン・セッションの無効化・通知で固める",
+     "電話番号に頼る手段は、SIM 交換などのリスクを見込んで代替手段を用意する"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "threat-model-1",
+   "chapter": "threat-model",
+   "status": "draft",
+   "text": "防御は「誰が何をできる攻撃者か」を決めてから設計する。RFC 9700 は OAuth の攻撃者を、悪意あるサイトを運営する web attacker、通信を盗聴・改ざんする network attacker、さらに認可レスポンスや認可リクエスト、アクセストークンを入手できる攻撃者に分けている。",
+   "thread": [
+    "能力を区切るのは、「その攻撃者に効く対策」と「効かない対策」を分けるため。たとえば通信を守る TLS は、レスポンスを読める攻撃者には効かない",
+    "攻撃者の定義が無いと、対策が過剰になるか、肝心な攻撃を見落とす",
+    "この後の章は、攻撃を「仕組みのどこを突くか」で並べ、必ず対策と組にする"
+   ],
+   "sources": [
     {
-      "id": "password",
-      "title": "1. パスワード系の攻撃",
-      "explain": {
-        "q": "クレデンシャルスタッフィングとパスワードスプレーの違いと、ログイン画面側の防御を 3 行で説明すると?",
-        "points": [
-          "スタッフィングは他サイトで漏れた組、スプレーは 1 つの弱いパスワードを多数アカウントへ",
-          "アカウント単位ロックだけでは薄く広がるスプレーを検知しにくく、IP 単位だけでは分散に弱い",
-          "MFA が最も有効。エラー文言・応答・時間を揃えてユーザー列挙も防ぐ"
-        ]
-      }
-    },
-    {
-      "id": "mfa",
-      "title": "2. MFA の突破",
-      "explain": {
-        "q": "MFA を破る 4 つの経路 (AiTM、疲労、SIM スワップ、回復フロー) と、それぞれの根本原因を説明すると?",
-        "points": [
-          "AiTM: 手入力のコードは偽サイトに中継できる。フィッシング耐性の認証器で防ぐ",
-          "疲労: 承認が操作と結びついておらず連打で通る。数字照合と送信数制限",
-          "SIM スワップ: SMS の宛先が電話番号に結びついている",
-          "回復フローが最弱経路になる。直近に変更された回復手段を信用しない"
-        ]
-      }
-    },
-    {
-      "id": "session",
-      "title": "3. セッションの攻撃",
-      "explain": {
-        "q": "セッション固定と Cookie 窃取は、何を前提にどう成立し、サーバー側で何をすべきか?",
-        "points": [
-          "固定: ログイン前後で ID が同じなら成立。ログイン時に再発行",
-          "窃取: MFA 後のセッションを再現するので MFA は無関係。HttpOnly は端末上のマルウェアに効かない",
-          "ログアウトでサーバー側セッションを無効化し、アイドル・絶対タイムアウトと重要操作の再認証を置く"
-        ]
-      }
-    },
-    {
-      "id": "oauth",
-      "title": "4. OAuth / OIDC の攻撃",
-      "explain": {
-        "q": "認可コードが攻撃者に渡る経路と、それぞれの防御を 3 行で説明すると?",
-        "points": [
-          "redirect_uri は完全一致で検証。オープンリダイレクタがあると一致していても漏れる",
-          "コード差し込みは PKCE、CSRF は state、mix-up は iss で防ぐ",
-          "ID トークンは iss / aud / exp / nonce を検証し、アカウント紐づけは email ではなく (iss, sub) を使う"
-        ]
-      }
-    },
-    {
-      "id": "jwt",
-      "title": "5. JWT の攻撃",
-      "explain": {
-        "q": "JWT の検証で「ヘッダを信じてはいけない」理由を、具体的な攻撃を挙げて説明すると?",
-        "points": [
-          "alg=none や RS256→HS256 は、ヘッダの alg で検証方法が決まる実装に付け込む。許可アルゴリズムを固定",
-          "jwk / jku / kid は鍵の選択を攻撃者に委ねる。許可リストと入力検証",
-          "署名が正しくても iss / aud / exp の検証は別途必要"
-        ]
-      }
-    },
-    {
-      "id": "saml",
-      "title": "6. SAML の攻撃",
-      "explain": {
-        "q": "XSW とコメント挿入が、どちらも「署名検証と値の利用の食い違い」である理由を説明すると?",
-        "points": [
-          "XSW: 検証された要素と、アプリが読む要素が別",
-          "コメント挿入: C14N はコメントを無視して署名は通るが、取り出しがテキストノードの一部だけを読む",
-          "対策は、署名保護下の要素だけを使う、コメントを除去する、曖昧なノードは拒否する"
-        ]
-      }
-    },
-    {
-      "id": "authz",
-      "title": "7. 認可の不備",
-      "explain": {
-        "q": "IDOR、権限昇格、マスアサインメントに共通する原因と対策を説明すると?",
-        "points": [
-          "サーバー側でオブジェクトや操作ごとの認可を確認していない",
-          "UUID・非表示の UI・ブラックリストは代替にならない",
-          "毎回の認可チェック、DTO・許可リストでの入力制限"
-        ]
-      }
-    },
-    {
-      "id": "impl",
-      "title": "8. WebAuthn の実装ミスと演習",
-      "explain": {
-        "q": "WebAuthn で RP が検証を省くと、どの性質が失われるかを項目ごとに説明すると?",
-        "points": [
-          "origin / rpIdHash: フィッシング耐性",
-          "challenge: リプレイ耐性",
-          "UV ビット: 本人確認。クライアントの要求だけでは強制にならない"
-        ]
-      }
+     "title": "RFC 9700 Section 3",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-3",
+     "note": "攻撃者モデル (web attacker、network attacker など) の定義"
     }
-  ],
-  "posts": [
+   ],
+   "quiz": [
     {
-      "id": "pw-1",
-      "chapter": "password",
-      "text": "クレデンシャルスタッフィング: 他サイトの漏洩で得た ID とパスワードの組を、自分のサービスのログイン画面に自動で試す攻撃。\n\n総当たりのように「推測」するのではなく、既に正解である可能性が高い組を使うのが特徴。",
-      "thread": [
-        "成立する理由はパスワードの使い回し。自サービスが一度も漏洩していなくても被害に遭う。",
-        "最も有効な対策は MFA。ほかに、新規パスワードを漏洩済みリストと照合する、不審なログインだけ CAPTCHA を出す、といった層を重ねる。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP Credential Stuffing Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "自サービスの DB が一度も漏れていないのに、クレデンシャルスタッフィングでアカウントが乗っ取られるのはなぜ?",
-          "a": "ユーザーが他サイトと同じ ID とパスワードを使い回しており、他サイトの漏洩で得た組がそのまま通るため。自サービスの強度とは無関係に成立する。",
-          "choices": ["ID とパスワードを他サイトと使い回している", "自サービスの DB がひそかに侵害されている", "パスワードが 8 文字未満で短い", "ログイン画面に CAPTCHA が付いていない"]
-        }
-      ]
-    },
-    {
-      "id": "pw-2",
-      "chapter": "password",
-      "text": "パスワードスプレー: 1 つの弱いパスワード (例: 季節名と年) を、多数のアカウントに 1 回ずつ試す攻撃。\n\n1 アカウントあたりの試行は少ないので、「N 回失敗でロック」というアカウント単位の対策をすり抜けやすい。",
-      "thread": [
-        "クレデンシャルスタッフィングは「他サイトで漏れた組を試す」、スプレーは「1 つの弱いパスワードを広く試す」。試す対象の選び方が違う。",
-        "検知は、アカウント単位ではなく全体で見る。失敗ログインが多数のアカウントに薄く広がっていないかを監視する。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP Credential Stuffing Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html"
-        },
-        {
-          "title": "OWASP Authentication Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "パスワードスプレーが「N 回失敗でアカウントロック」を回避しやすいのはなぜ?",
-          "a": "各アカウントへの試行を 1〜数回に抑えるため、どのアカウントも失敗回数の閾値に達しない。全体では大量に失敗しているので、横断的な監視でしか見つからない。",
-          "choices": ["各アカウントの失敗が閾値に達しない", "ロックが IP 単位でしか機能しない", "ロック機能がパスワードの長さを見ない", "1 回の試行で複数のパスワードを送れる"]
-        }
-      ]
-    },
-    {
-      "id": "pw-3",
-      "chapter": "password",
-      "text": "総当たり対策のレート制限には落とし穴がある。\n\nIP 単位の制限だけでは、プロキシ網で IP を散らされると 1 IP あたりの量が小さくなって効かない。アカウント単位のロックは、他人のアカウントを意図的にロックして使えなくする DoS に使われうる。",
-      "thread": [
-        "OWASP は、ロックを IP ではなくアカウントに紐づけ、閾値・観測窓・ロック時間を調整し、指数的に待たせることも検討する、としている。",
-        "ロック中でもアカウント回復はできるようにしておく。さもないと、ロックそのものが攻撃手段になる。",
-        "CAPTCHA は完全な防御ではなく、攻撃を遅く高コストにする多層防御の 1 枚と位置づける。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP Authentication Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
-        },
-        {
-          "title": "OWASP Credential Stuffing Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "アカウント単位ロックだけを実装すると、どんな新しい問題が生じる?",
-          "a": "他人のユーザー名に対して失敗を繰り返せば、本人をロックアウトできる (DoS)。回復手段を残す、一定時間で解除する、といった設計とセットが必要。",
-          "choices": ["他人のアカウントを意図的にロックできる", "正規ユーザーのパスワードが漏れやすくなる", "ロック中は攻撃者が IP を変えられない", "パスワードの強度チェックが働かなくなる"]
-        },
-        {
-          "q": "IP 単位のレート制限だけでは足りないのはなぜ?",
-          "a": "攻撃者がプロキシ網などで多数の IP に分散させると、1 IP あたりの試行量が閾値以下に収まり、ブロックや制限をすり抜けるため。",
-          "choices": ["プロキシ網で IP を散らされ閾値を超えない", "IP 制限は HTTPS 通信には効かない", "IP アドレスは必ず 1 人 1 つに決まる", "レート制限はパスワード認証に使えない"]
-        }
-      ]
-    },
-    {
-      "id": "pw-4",
-      "chapter": "password",
-      "text": "ユーザー列挙: 「このユーザー名は存在するか」を攻撃者に判別させてしまう実装。以降の攻撃の効率が上がる。\n\n漏れ方は 3 系統。メッセージの文言、HTTP ステータスなどの応答の差、応答時間の差。",
-      "thread": [
-        "ログインは「ID またはパスワードが違います」のように、原因を区別しない同一の文言にする。パスワード再発行も「登録があればメールを送ります」と答える。",
-        "ステータスコードも揃える。200 と 403 の違いだけで判別できてしまう。",
-        "見落としやすいのが時間。存在しないユーザーでハッシュ計算を飛ばして早期リターンすると、応答が速くなり判別される。どの場合も同じ処理を通す。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP Authentication Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
-        },
-        {
-          "title": "OWASP Forgot Password Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ログインのエラー文言を統一したのに、ユーザー列挙が可能なままになるのはどんな実装か?",
-          "a": "存在しないユーザーのときにパスワードのハッシュ計算を省いて早く返す実装。文言は同じでも応答時間の差で存在有無が判別できる。",
-          "choices": ["存在しない人はハッシュ計算を省いて即応答", "エラー文言に HTTP ステータスを含めている", "ログインの試行回数を制限していない", "存在しない人にだけ CAPTCHA を出している"]
-        }
-      ]
-    },
-    {
-      "id": "mfa-1",
-      "chapter": "mfa",
-      "text": "AiTM (Adversary-in-the-Middle) フィッシング: 偽サイトが本物のサイトへのリバースプロキシとして動き、ユーザーの入力と本物の応答を中継する。\n\nユーザーが入力したパスワードと MFA コードは、その場で本物のサイトに送られ、ログイン成功後のセッションまで奪われる。",
-      "thread": [
-        "TOTP や SMS のコードのように、人が手で入力する値は、偽サイトに入力してしまえば中継できる。NIST SP 800-63B も、手入力の OTP や OOB コードは「フィッシング耐性なし」とする。",
-        "フィッシング耐性は、認証プロトコルが「相手の検証者に秘密を開示させない」性質。NIST は実現方法を、チャネルバインディングと検証者名バインディングの 2 つとしている。",
-        "WebAuthn は検証者名バインディングにあたる。署名は origin / RP ID に結びつくので、偽ドメインでは使えない。"
-      ],
-      "sources": [
-        {
-          "title": "NIST SP 800-63B-4 Authentication and Authenticator Management",
-          "url": "https://pages.nist.gov/800-63-4/sp800-63b.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "TOTP で MFA を有効にしていても、AiTM フィッシングで突破されるのはなぜ?",
-          "a": "6 桁コードは人が入力する値で、ユーザーが偽サイトに入力すれば、偽サイトがそれを本物に中継してそのまま有効に使えるため。コードがどのサイトに向けたものかを検証する仕組みがない。",
-          "choices": ["手入力のコードは偽サイトが本物へ中継できる", "TOTP の 6 桁コードは総当たりで当てられる", "TOTP の共有秘密鍵が通信中に漏れる", "コードの有効期限が長すぎて再利用される"]
-        },
-        {
-          "q": "WebAuthn が AiTM に強いのはなぜ?",
-          "a": "認証の署名が RP ID と origin に結びついており、偽ドメイン上では本物の RP 用の署名を生成できないため。ユーザーの注意に頼らずに成立する。",
-          "choices": ["署名が RP ID と origin に結びつくから", "ブラウザが偽サイトへの入力を遮断するから", "ユーザーが偽サイトを見抜きやすくなるから", "署名アルゴリズムが TOTP より強いから"]
-        }
-      ]
-    },
-    {
-      "id": "mfa-2",
-      "chapter": "mfa",
-      "text": "MFA 疲労 (プッシュ爆撃): パスワードを知った攻撃者がログインを繰り返し、ユーザーのスマホに承認プッシュを連打する。うんざりした、または誤操作した 1 回の「承認」で突破される。",
-      "thread": [
-        "NIST SP 800-63B は、二次チャネルで単に承認を求める方式は「認証疲労」の問題から容認されないとし、秘密を二つの経路の間で受け渡す方式を求める。比較用の秘密を並べて選ばせるだけでは不十分、とも述べる。",
-        "プッシュを送る検証者は、前回の認証成功以降に送る通知の数を制限すべき、ともある。",
-        "代表的な対策がナンバーマッチング (ログイン画面の数字を端末側に入力させる)。根本的にはフィッシング耐性のある認証器への移行。"
-      ],
-      "sources": [
-        {
-          "title": "NIST SP 800-63B-4 Authentication and Authenticator Management",
-          "url": "https://pages.nist.gov/800-63-4/sp800-63b.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "単純な「承認 / 拒否」プッシュが疲労攻撃に弱いのはなぜ?",
-          "a": "ユーザーが何を承認しているかが画面上の操作と結びついていないため、攻撃者が起こした要求でも 1 回承認すれば通ってしまう。送信数に上限がないと連打で成功確率が上がる。",
-          "choices": ["承認が攻撃者の要求と結びつかず 1 回で通る", "プッシュ通知の通信が暗号化されていない", "承認ボタンの表示が小さく誤操作しやすい", "プッシュは SMS より届くのが遅い"]
-        }
-      ]
-    },
-    {
-      "id": "mfa-3",
-      "chapter": "mfa",
-      "text": "SIM スワップ: 攻撃者が通信事業者を騙して被害者の電話番号を自分の SIM に移し、SMS の認証コードを受け取る。\n\nSMS 認証の弱点は、秘密が「端末」ではなく「電話番号」に結びついていること。",
-      "thread": [
-        "NIST SP 800-63B は、PSTN (電話網) 経由の OOB 認証を「制限付き」とし、代替の認証器の用意を求める。SIM の変更や番号ポートといったリスク指標を、コード送信前に考慮すべきとも述べる。",
-        "電話番号の登録や変更は、新しい認証器の紐づけとして扱う。ここが弱いと、攻撃者が自分の番号を登録するだけで終わる。"
-      ],
-      "sources": [
-        {
-          "title": "NIST SP 800-63B-4 Authentication and Authenticator Management",
-          "url": "https://pages.nist.gov/800-63-4/sp800-63b.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "SMS OTP が SIM スワップに弱いのはなぜで、サービス側ができる緩和策は?",
-          "a": "コードの宛先が端末ではなく電話番号で、番号の持ち主が事業者の手続きで移せてしまうため。SIM 変更や番号ポートのリスク信号を送信前に確認する、SMS 以外の認証器を提供する、といった緩和が考えられる。",
-          "choices": ["宛先が電話番号で、事業者の手続きで移せる", "SMS は平文なので通信経路で盗聴される", "コードが 6 桁と短く総当たりできる", "SMS のコードは有効期限を設定できない"]
-        }
-      ]
-    },
-    {
-      "id": "mfa-4",
-      "chapter": "mfa",
-      "text": "回復フローの悪用: MFA が強くても、「パスワードを忘れた」「端末をなくした」の回復経路が弱ければ、そこが最も弱い入口になる。\n\n攻撃者は強い MFA を正面から破らず、回復フローを通る。",
-      "thread": [
-        "OWASP Forgot Password Cheat Sheet の要点。リセットリンクは Host ヘッダではなく固定のベース URL から作る (Host ヘッダ汚染でトークンが攻撃者のドメインに送られるのを防ぐ)。トークンは暗号論的乱数で、単回使用・期限付き。リセット後は自動ログインしない。",
-        "直近に追加・変更された回復手段 (メール、電話番号) を信用しない。事前に確立された証拠 (保存済みのリカバリーコードなど) を根拠にする。",
-        "回復後は既存セッションと未使用のリセットリンクを無効化し、登録済みの全アドレスへ通知する。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP Forgot Password Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: Authentication vulnerabilities",
-          "url": "https://portswigger.net/web-security/authentication"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "リセットメールのリンクを Host ヘッダから組み立てると、何が起きうるか?",
-          "a": "攻撃者が Host ヘッダを自分のドメインに書き換えてリセットを要求すると、被害者に届くメールのリンクが攻撃者のドメインを指す。被害者が開く、または自動でアクセスされると、トークンが攻撃者に渡る。",
-          "choices": ["リンクの先が攻撃者のドメインになる", "リセットトークンが推測しやすくなる", "リセットメールが迷惑メールに分類される", "パスワードがメール本文に平文で載る"]
-        },
-        {
-          "q": "MFA を強化しても回復フローが弱いと意味が薄いのはなぜ?",
-          "a": "回復経路が認証要素の代替として機能するため、攻撃者は最も弱い経路を選べる。実質の強度は、回復フローを含めた最弱経路で決まる。",
-          "choices": ["攻撃者が最も弱い回復経路を選べるから", "回復フローは MFA とは別の層で守られるから", "回復には MFA の強度が引き継がれるから", "回復フローは利用頻度が低く狙われないから"]
-        }
-      ]
-    },
-    {
-      "id": "ses-1",
-      "chapter": "session",
-      "text": "セッション固定: 攻撃者があらかじめ知っているセッション ID を被害者に使わせ、ログイン後にそのセッションを乗っ取る攻撃。\n\n成立条件は、ログインの前後でセッション ID が変わらないこと。",
-      "thread": [
-        "対策の中心は、ログイン (権限が変わる契機) の直後にセッション ID を再発行し、古い ID を破棄すること。",
-        "OWASP はさらに、アプリが発行していない ID を受け取ったら拒否して新しい ID を発行しログに残す、認証前後で Cookie 名を変える、も挙げる。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP Session Management Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "セッション固定は、どの実装上の不備があると成立するか。防ぐには何をするか?",
-          "a": "ログイン前に発行された ID を、ログイン後もそのまま認証済みセッションとして使い続ける不備。ログイン成功時に ID を再発行して古いものを無効にすれば、攻撃者が事前に知っていた ID は無意味になる。",
-          "choices": ["ログイン前の ID を認証後も使い続ける。再発行で防ぐ", "ID が短く推測される。長くして防ぐ", "ID が URL に載る。Cookie に移して防ぐ", "ID に期限がない。短い期限を付けて防ぐ"]
-        }
-      ]
-    },
-    {
-      "id": "ses-2",
-      "chapter": "session",
-      "text": "Cookie 窃取 (infostealer): 端末に入り込んだマルウェアがブラウザからセッション Cookie を盗み、攻撃者が自分のブラウザに貼って「ログイン済み」になる。\n\nパスワードも MFA も、既に通過した後のセッションを使うので問われない。",
-      "thread": [
-        "NIST SP 800-63B では、セッションシークレットは認証時に発行され、認証済みセッションの継続性を担保するもの。盗まれればその期間は本人として扱われる。",
-        "HttpOnly は XSS による読み取りを防ぐだけで、端末上のマルウェアには効かない。端末側の侵害を前提にすると、対策はサーバー側の期限管理になる。",
-        "絶対期限・アイドル期限を設ける。パスワード変更や送金などの重要操作は、バインドされた認証器 (パスワードやパスキー) で再認証させる (OWASP)。"
-      ],
-      "sources": [
-        {
-          "title": "NIST SP 800-63B-4 Authentication and Authenticator Management",
-          "url": "https://pages.nist.gov/800-63-4/sp800-63b.html"
-        },
-        {
-          "title": "OWASP Session Management Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
-        },
-        {
-          "title": "OWASP Authentication Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "セッション Cookie が盗まれると、MFA を有効にしていても突破されるのはなぜ?",
-          "a": "MFA はログインの瞬間にだけ検証され、その結果は Cookie (セッションシークレット) に引き継がれる。Cookie さえあれば MFA 済みの状態を再現できるため。",
-          "choices": ["MFA の結果が Cookie に引き継がれているから", "MFA コードが Cookie に平文で入っているから", "Cookie の窃取時にコードも同時に盗まれるから", "MFA は Cookie の発行後に再検証されるから"]
-        },
-        {
-          "q": "HttpOnly を付けていても infostealer による窃取を防げないのはなぜ?",
-          "a": "HttpOnly はページ上の JavaScript から Cookie を読めなくするだけで、OS 上のマルウェアはブラウザの保存領域から直接読み出せるため。",
-          "choices": ["HttpOnly は JS からの読み取りを防ぐだけだから", "HttpOnly は HTTPS 通信でしか効かないから", "HttpOnly は Cookie の有効期限を短くするから", "HttpOnly は XSS でも読み取りを防げないから"]
-        }
-      ]
-    },
-    {
-      "id": "ses-3",
-      "chapter": "session",
-      "text": "ログアウトの不備: ログアウトが Cookie を消すだけで、サーバー側のセッションが生きたままだと、盗まれた Cookie はログアウト後も使える。",
-      "thread": [
-        "OWASP: ログアウトでサーバー側のセッションを無効化する。クライアントで Cookie を消すだけでは足りない。同じ論理セッションに属する過去の ID も含めて無効にする。",
-        "ブラウザを閉じたことは確実には検知できない。終了はサーバー側のタイムアウト (アイドル・絶対) と明示的なログアウトで担保する。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP Session Management Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ログアウトボタンがクライアントの Cookie 削除だけを行う実装だと、何が問題か?",
-          "a": "サーバー側でセッションが有効なままなので、すでにコピーされた Cookie (盗難済みのもの) はログアウト後も認証に使える。サーバー側での無効化が必要。",
-          "choices": ["サーバー側が有効で、盗まれた Cookie が使える", "ログアウト後にブラウザ履歴が残る", "他のタブのセッションが切れない", "Cookie の再利用に必ず MFA が要る"]
-        }
-      ]
-    },
-    {
-      "id": "oa-1",
-      "chapter": "oauth",
-      "text": "リダイレクト URI の検証不備: 認可サーバーが redirect_uri を甘く検証すると、認可コードやトークンが攻撃者の URL に届く。\n\n前方一致、ワイルドカード、パーサーの解釈差などが狙われる。",
-      "thread": [
-        "RFC 9700 4.1.3: 認可サーバーは、リクエストの redirect_uri が登録済みの URI と「等しい」ことを確認しなければならない (MUST)。例外は、ネイティブアプリの localhost でポート番号だけが変わる場合。",
-        "PortSwigger も、クライアントごとに正確なコールバック URI のホワイトリストを持たせ、コード交換時にも redirect_uri を再提示させて一致を見る、と解説している。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 9700 Best Current Practice for OAuth 2.0 Security",
-          "url": "https://www.rfc-editor.org/rfc/rfc9700"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: OAuth authentication",
-          "url": "https://portswigger.net/web-security/oauth"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "redirect_uri を「登録した URL で始まるか」の前方一致で検証すると、なぜ危険か?",
-          "a": "登録 URL の配下にある別のパス (オープンリダイレクトや攻撃者が制御できるページ) や、紛らわしいホスト名を指す URL が通ってしまい、コードやトークンが攻撃者側に流れる。RFC 9700 は完全一致を求める。",
-          "choices": ["別パスや紛らわしいホストの URL が通ってしまう", "登録した URL の大文字小文字が区別される", "認可コードの有効期限が長くなる", "クライアントシークレットが漏れやすくなる"]
-        }
-      ]
-    },
-    {
-      "id": "oa-2",
-      "chapter": "oauth",
-      "text": "オープンリダイレクトとの組み合わせ: redirect_uri が正しく完全一致していても、登録済みの URL 側に「任意の URL へ転送するページ」があれば、そこから先へコードやトークンが運ばれる。",
-      "thread": [
-        "RFC 9700: リダイレクト URI をホストする Web サーバーはオープンリダイレクタを公開してはならない (4.1.3)。クライアントも公開してはならない (4.11.1)。",
-        "トークンが URL フラグメントにある場合、リダイレクトの連鎖でそのまま次のページに引き継がれうる。PortSwigger は、許可済みページの open redirect・XSS・HTML インジェクションが経路になる例を挙げる。",
-        "つまり OAuth の安全性は、認可サーバーだけでなくクライアント側の全ページの品質にも依存する。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 9700 Best Current Practice for OAuth 2.0 Security",
-          "url": "https://www.rfc-editor.org/rfc/rfc9700"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: OAuth authentication",
-          "url": "https://portswigger.net/web-security/oauth"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "redirect_uri の完全一致検証を実装していても、コード漏洩が起きうるのはどんな場合か?",
-          "a": "登録済みのコールバック URL (またはその配下) に、任意の URL へ転送する機能 (オープンリダイレクト) や XSS があり、そこ経由でコードやトークンが攻撃者に渡る場合。",
-          "choices": ["登録先に任意 URL へ転送する機能がある場合", "認可コードの有効期限が長い場合", "認可サーバーが HTTP で動いている場合", "クライアント ID が公開されている場合"]
-        }
-      ]
-    },
-    {
-      "id": "oa-3",
-      "chapter": "oauth",
-      "text": "認可コードの差し込み (code injection): 攻撃者が自分で入手した認可コードを、被害者のブラウザ経由で被害者のクライアントセッションに渡し、被害者側をその文脈で処理させる。",
-      "thread": [
-        "防御は、コードをクライアントに結びつけること。RFC 9700 2.1.1: 公開クライアントは PKCE を使わなければならない (MUST)。",
-        "OIDC を使う場合、4.5.3.2 の要求は、クライアントが token エンドポイントから得た ID トークンの nonce を検証すること。ただし nonce は公開クライアントのコードは守れない、とも記されている。",
-        "PKCE は、コードを受け取った側が最初にリクエストした側と同一であることを code_verifier で確かめる仕組み。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 9700 Best Current Practice for OAuth 2.0 Security",
-          "url": "https://www.rfc-editor.org/rfc/rfc9700"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "PKCE は認可コードの差し込みをどうやって防ぐか?",
-          "a": "認可リクエスト時の code_challenge に対応する code_verifier を知るクライアントだけがコードを交換できる。攻撃者が持ち込んだコードは、被害者のクライアントセッションが保持する verifier と対応しないため、交換に失敗する。",
-          "choices": ["verifier を知るクライアントだけが交換できる", "コードを暗号化し第三者が読めなくする", "コードの有効期限を数秒に短縮して防ぐ", "コードを URL でなく Cookie 経由で渡す"]
-        }
-      ]
-    },
-    {
-      "id": "oa-4",
-      "chapter": "oauth",
-      "text": "mix-up 攻撃: 複数の認可サーバーを使うクライアントが、攻撃者の用意した認可サーバーを混ぜられ、本来 A 社に渡すべきコードやトークンを攻撃者のサーバーに渡してしまう。",
-      "thread": [
-        "対策は、認可レスポンスに iss パラメーターを含めること (RFC 9207)。クライアントは、それが自分がリクエストを送った認可サーバーの issuer と単純な文字列比較で一致するか確かめ、不一致なら破棄する。",
-        "RFC 9700 4.4.2.1: 不一致ならクライアントは中断しなければならない (MUST)。2.1 は複数の認可サーバーを使うクライアントに iss の利用を求めている。",
-        "単一の認可サーバーしか使わないクライアントでは、成立しにくい。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 9207 OAuth 2.0 Authorization Server Issuer Identification",
-          "url": "https://www.rfc-editor.org/rfc/rfc9207"
-        },
-        {
-          "title": "RFC 9700 Best Current Practice for OAuth 2.0 Security",
-          "url": "https://www.rfc-editor.org/rfc/rfc9700"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "mix-up 攻撃は、どんなクライアントで成立し、何を検証すれば防げるか?",
-          "a": "複数の認可サーバーを扱うクライアントで、応答がどの認可サーバーから来たのかを区別しない場合に成立する。認可レスポンスの iss を、リクエスト先の issuer と比較して不一致なら拒否すれば防げる。",
-          "choices": ["複数の認可サーバーを使い、応答元を区別しない場合。iss で防ぐ", "1 つの認可サーバーだけを使う場合。state で防ぐ", "公開クライアントだけで成立する。PKCE で防ぐ", "リフレッシュトークンを使う場合。有効期限で防ぐ"]
-        }
-      ]
-    },
-    {
-      "id": "oa-5",
-      "chapter": "oauth",
-      "text": "state がないと CSRF: 攻撃者が自分のアカウントで認可フローを途中まで進め、その URL を被害者に踏ませる。被害者のブラウザがそのコールバックを処理すると、被害者のアカウントに攻撃者の外部アカウントが紐づく。",
-      "thread": [
-        "対策は、ユーザーエージェントに結びついた、推測できない一回限りの state を送り、戻りで照合すること (RFC 9700 2.1 / 4.7)。",
-        "PKCE を CSRF 対策に流用するなら、認可サーバーが PKCE をサポートしていることをクライアントが確認する必要がある (4.7.1)。",
-        "OIDC の nonce は ID トークンとリクエストの紐づけ用で、コールバック自体の CSRF とは用途が別。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 9700 Best Current Practice for OAuth 2.0 Security",
-          "url": "https://www.rfc-editor.org/rfc/rfc9700"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: OAuth authentication",
-          "url": "https://portswigger.net/web-security/oauth"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "state を検証しないクライアントで、被害者のアカウントに何が起きるか?",
-          "a": "攻撃者が開始したフローのコールバックを被害者のブラウザに処理させることで、攻撃者の外部アカウントが被害者のアカウントに紐づく。以降、攻撃者がその外部アカウントでログインすると被害者のアカウントに入れる。",
-          "choices": ["攻撃者の外部アカウントが被害者に紐づく", "被害者のパスワードが攻撃者に送られる", "被害者のアクセストークンが失効する", "被害者の外部アカウントが削除される"]
-        }
-      ]
-    },
-    {
-      "id": "oa-6",
-      "chapter": "oauth",
-      "text": "トークンの漏洩経路: URL に載った値は、Referer ヘッダ、ブラウザ履歴、サーバーやプロキシのアクセスログに残る。コードやトークンをクエリに載せる設計はそこから漏れる。",
-      "thread": [
-        "RFC 9700 4.3.2: アクセストークンを URI のクエリパラメーターで渡してはならない (MUST NOT)。",
-        "4.2.4: Referrer-Policy で Referer を抑える。リダイレクトではなく form_post のレスポンスモードを使う。",
-        "4.9.3: リソースサーバーはアクセストークンを他の機密と同様に扱うこと。トークンをログに出さない。送信者制約トークンや audience 制限で、盗まれた後の被害を限定する。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 9700 Best Current Practice for OAuth 2.0 Security",
-          "url": "https://www.rfc-editor.org/rfc/rfc9700"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "アクセストークンをクエリパラメーターで API に渡す設計の何が問題か?",
-          "a": "URL はアクセスログ、プロキシ、ブラウザ履歴、Referer などに残りやすく、トークンがそれらから漏れる。RFC 9700 はこれを禁止している。ヘッダで渡すべき。",
-          "choices": ["URL はログや履歴や Referer に残り漏れる", "クエリは HTTPS でも暗号化されない", "クエリのトークンは有効期限が付けられない", "クエリで渡すとトークンが改ざんされる"]
-        }
-      ]
-    },
-    {
-      "id": "oa-7",
-      "chapter": "oauth",
-      "text": "他クライアント宛てトークンの受け入れ (aud 未検証): ID トークンの aud に自分の client_id が含まれるかを確認しないと、別のクライアント向けに発行されたトークンで、自分のアプリにログインできてしまう。",
-      "thread": [
-        "OIDC Core 3.1.3.7: aud にクライアントの client_id が含まれていなければ拒否する (MUST)。iss は discovery で得た issuer と完全一致、exp は現在時刻より後であること。nonce を送った場合はクレームの存在と一致を確認する。",
-        "PortSwigger が示す implicit フローの不備は、クライアントが送ってきたユーザー情報とトークンの対応を確認せずにログインさせてしまう例。トークンに入っている ID ではなく、検証したトークンから得た ID を使う。",
-        "アクセストークンを「ログインの証拠」と扱うのも誤り。アクセストークンは誰に向けたものかが保証されない。認証には ID トークン (aud 検証つき) を使う。"
-      ],
-      "sources": [
-        {
-          "title": "OpenID Connect Core 1.0",
-          "url": "https://openid.net/specs/openid-connect-core-1_0.html"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: OAuth authentication",
-          "url": "https://portswigger.net/web-security/oauth"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ID トークンの署名を検証していても aud を検証しないと、どんな攻撃が成立するか?",
-          "a": "同じ認可サーバーが別クライアント向けに発行した正規の ID トークンを持ち込んで、自分のアプリにログインできる。署名は有効なので、宛先 (aud) の確認だけがこれを防ぐ。",
-          "choices": ["別クライアント向けの正規トークンでログインされる", "署名が偽造されたトークンを受理する", "期限切れのトークンを受理してしまう", "ID トークンの内容が盗聴で読まれる"]
-        }
-      ]
-    },
-    {
-      "id": "oa-8",
-      "chapter": "oauth",
-      "text": "メールアドレスでのアカウント紐づけによる乗っ取り: 外部 IdP から返った email を根拠に、既存アカウントへ自動で紐づける実装は危険。\n\nIdP が email の所有確認をしていない場合、攻撃者が被害者のメールアドレスで登録するだけで、被害者のアカウントに入れてしまう。",
-      "thread": [
-        "PortSwigger の「unverified user registration」: プロバイダーが登録時にメールを検証しないと、攻撃者は被害者のメールで登録し、クライアントはそれを被害者本人としてログインさせる。",
-        "OIDC の sub は、発行者 (iss) の中で局所的に一意で、再割り当てされない識別子 (Core 2)。紐づけの鍵は、(iss, sub) の組にする。",
-        "メールは変更でき、再利用もされうる。自動紐づけをするなら、email_verified とその IdP を信頼できるかの確認に加え、既存アカウント側でも本人確認をはさむ設計を検討する。"
-      ],
-      "sources": [
-        {
-          "title": "PortSwigger Web Security Academy: OAuth authentication",
-          "url": "https://portswigger.net/web-security/oauth"
-        },
-        {
-          "title": "OpenID Connect Core 1.0",
-          "url": "https://openid.net/specs/openid-connect-core-1_0.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "外部ログインのアカウント紐づけに、email ではなく (iss, sub) を使うべきなのはなぜ?",
-          "a": "sub は発行者の中で一意で再割り当てされない識別子であるのに対し、email は変更・再取得されうる上、IdP が所有確認をしていなければ他人のものを名乗れるため。",
-          "choices": ["sub は一意で不変、email は変わり偽れるから", "sub は暗号化されているので盗まれないから", "email はユーザーに表示してはいけない値だから", "sub は IdP が違っても全世界で一意だから"]
-        }
-      ]
-    },
-    {
-      "id": "jwt-1",
-      "chapter": "jwt",
-      "text": "署名未検証: JWT ライブラリの decode (中身を読むだけ) と verify (署名を検証する) を取り違えると、署名が一切確認されない。\n\n攻撃者は payload の username や isAdmin を書き換えるだけでよい。",
-      "thread": [
-        "PortSwigger は、decode のみ呼んでいる実装を、最も単純な JWT の脆弱性として挙げる。",
-        "JWT の payload は暗号化ではなく Base64URL エンコードにすぎない。誰でも読める。信頼できるのは、署名の検証に成功した内容だけ。",
-        "RFC 8725 3.3: すべての暗号処理を検証し、1 つでも失敗すれば JWT 全体を拒否しなければならない。"
-      ],
-      "sources": [
-        {
-          "title": "PortSwigger Web Security Academy: JWT attacks",
-          "url": "https://portswigger.net/web-security/jwt"
-        },
-        {
-          "title": "RFC 8725 JSON Web Token Best Current Practices",
-          "url": "https://www.rfc-editor.org/rfc/rfc8725"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "JWT の payload を Base64URL デコードして読めることと、その内容を信頼できることは何が違うか?",
-          "a": "デコードは誰でもできる単なる形式変換で、改ざん検知にはならない。内容を信頼できるのは、期待する鍵とアルゴリズムで署名の検証に成功したときだけ。",
-          "choices": ["デコードは形式変換で、信頼は署名検証後に限る", "デコードは暗号を解く処理で、検証より厳密", "デコードで読めた内容は署名済みなので信頼できる", "デコードは署名を確認するが期限は見ない"]
-        }
-      ]
-    },
-    {
-      "id": "jwt-2",
-      "chapter": "jwt",
-      "text": "alg=none: JWT のヘッダに署名なしを意味する alg を指定すると、ヘッダの alg をそのまま信じるライブラリが署名検証を省略する。",
-      "thread": [
-        "RFC 8725 の脅威 2.1 と対策 3.2。ライブラリは、呼び出し側が明示的に求めない限り none の JWT を生成・受理すべきでない (SHOULD NOT)。",
-        "PortSwigger によると、none を弾くフィルターも、大文字小文字の混ぜ書きなどで回避される実装があった。ブラックリストではなく、許可するアルゴリズムの固定リストで防ぐ。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 8725 JSON Web Token Best Current Practices",
-          "url": "https://www.rfc-editor.org/rfc/rfc8725"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: JWT attacks",
-          "url": "https://portswigger.net/web-security/jwt"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "alg=none が成立してしまうのは、検証側のどんな設計上の誤りか?",
-          "a": "検証に使うアルゴリズムを、サーバー側で固定せず、受け取った JWT のヘッダの alg に従って決めていること。攻撃者がヘッダを制御できるので、検証そのものを無効にできる。",
-          "choices": ["検証アルゴリズムを JWT ヘッダの alg に従って決める", "署名の秘密鍵が短すぎて推測される", "exp の検証を省略している", "ヘッダを Base64URL でデコードしている"]
-        }
-      ]
-    },
-    {
-      "id": "jwt-3",
-      "chapter": "jwt",
-      "text": "アルゴリズム混同 (RS256 → HS256): サーバーは RS256 (公開鍵で検証) のつもりなのに、攻撃者が alg を HS256 に変えて送る。\n\n検証側が「鍵」として渡された公開鍵を HMAC の秘密として使うと、公開鍵を知る攻撃者が署名を偽造できる。",
-      "thread": [
-        "公開鍵は公開情報なので、HMAC の秘密鍵としては誰でも持っている。強い鍵だから安全、とはならない点が肝。",
-        "RFC 8725 3.1: ライブラリは、呼び出し側が許可した以外のアルゴリズムを使ってはならない (MUST NOT)。各鍵は 1 つのアルゴリズムにだけ使い、検証時に確認する。",
-        "アプリ側でも、鍵とアルゴリズムを対にして固定し、ヘッダの alg で切り替えない。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 8725 JSON Web Token Best Current Practices",
-          "url": "https://www.rfc-editor.org/rfc/rfc8725"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: JWT attacks",
-          "url": "https://portswigger.net/web-security/jwt"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "アルゴリズム混同が成立する条件と、防ぐために固定すべきものは?",
-          "a": "検証関数が、ヘッダの alg に従い、渡された鍵 (RSA 公開鍵) を HMAC の秘密として使ってしまう条件。鍵ごとに使うアルゴリズムを固定し、それ以外の alg は拒否すれば防げる。",
-          "choices": ["alg に従い公開鍵を HMAC 秘密に使う。alg を固定", "鍵が短い場合に成立。鍵長を伸ばして防ぐ", "HS256 が非推奨だから成立。RS256 のみ許可", "exp が未検証の場合に成立。期限を短くする"]
-        }
-      ]
-    },
-    {
-      "id": "jwt-4",
-      "chapter": "jwt",
-      "text": "ヘッダ経由の鍵の差し替え: kid / jku / jwk は、どの鍵で検証するかを JWT 自身が指す仕組み。そのまま信じると、攻撃者が鍵の側を選べる。",
-      "thread": [
-        "jwk: トークン内に埋め込まれた公開鍵で検証すると、攻撃者が自分の鍵ペアで署名したトークンが通る。",
-        "jku: 鍵セットの URL を取りに行くと、攻撃者の URL が使われうる。RFC 8725 3.10 は、URL をホワイトリストと照合し、リクエストに Cookie を載せないことを勧める。",
-        "kid: 鍵の検索キーに使われる値が、DB クエリやファイルパスに渡ると、SQL インジェクションやパストラバーサルにつながる (PortSwigger)。入力として検証する。",
-        "鍵は、サーバーが信頼する発行者の鍵のうち、事前に決めたものだけから選ぶ (3.8)。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 8725 JSON Web Token Best Current Practices",
-          "url": "https://www.rfc-editor.org/rfc/rfc8725"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: JWT attacks",
-          "url": "https://portswigger.net/web-security/jwt"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "jku ヘッダを使う検証実装で、攻撃者がトークンを偽造できるのはどんなとき?",
-          "a": "jku の URL を検証せずに取得して、そこで得た鍵で署名を検証してしまうとき。攻撃者が自分の鍵セットを置いた URL を指せば、自分の鍵で署名したトークンが有効と判定される。許可ホストの固定が必要。",
-          "choices": ["検証せず取得した URL の鍵で署名を検証するとき", "jku の URL が HTTPS でないとき", "鍵セットが長期間更新されていないとき", "トークンの有効期限が長すぎるとき"]
-        }
-      ]
-    },
-    {
-      "id": "jwt-5",
-      "chapter": "jwt",
-      "text": "署名以外の検証漏れ: 署名が正しくても、トークンが「誰が」「誰宛てに」「いつまで」の条件を満たすかは別に検証しなければならない。\n\n署名が有効な古いトークンや、別サービス向けのトークンが通ってしまう。",
-      "thread": [
-        "iss と aud: RFC 8725 3.8 / 3.9。鍵が発行者のものか確認し、複数の受け手がいる発行者の JWT では aud を必須とし、自分宛てでなければ拒否する。",
-        "exp: OIDC Core 3.1.3.7 は、現在時刻が exp より前であることを求める。PortSwigger も有効期限の設定と、失効の手段を勧める。",
-        "HS256 の秘密が弱いと、オフラインの辞書攻撃で破られる (PortSwigger)。RFC 8725 3.5 は、人が記憶できるパスワードを HMAC の鍵にそのまま使ってはならないとする。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 8725 JSON Web Token Best Current Practices",
-          "url": "https://www.rfc-editor.org/rfc/rfc8725"
-        },
-        {
-          "title": "OpenID Connect Core 1.0",
-          "url": "https://openid.net/specs/openid-connect-core-1_0.html"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: JWT attacks",
-          "url": "https://portswigger.net/web-security/jwt"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "署名検証に成功した JWT でも、aud を検証しないと何が起きるか?",
-          "a": "同じ発行者が別のサービス向けに発行した、署名の有効な JWT を、自分のサービスへ持ち込んで受理させられる。署名は発行者の正当なものなので、宛先の確認でしか防げない。",
-          "choices": ["別サービス向けの有効な JWT を持ち込まれる", "署名が改ざんされた JWT を受理する", "alg=none の JWT を受理してしまう", "JWT の中身が第三者に暗号解読される"]
-        }
-      ]
-    },
-    {
-      "id": "saml-1",
-      "chapter": "saml",
-      "text": "XML 署名ラッピング (XSW): 署名された Assertion を壊さずにそのまま残し、検証対象外の場所に攻撃者が改ざんした別の Assertion を置く。\n\n署名検証は「署名された要素」を見て成功し、アプリは「別の要素」を読んでログインを決める、という食い違いを突く。",
-      "thread": [
-        "検証した要素と、利用した要素が同一であることが肝。OWASP SAML Cheat Sheet は、ds:Reference の URI が、署名された Assertion または Response を指していること、ログインに使う Assertion が署名の保護下にあることを確認し、署名範囲外の Assertion は拒否する、と述べる。",
-        "要素の取り出しに getElementsByTagName を使わない。絶対 XPath を使う。スキーマ検証をしたうえで処理する。",
-        "署名鍵は文書内の KeyInfo ではなく、信頼できる出所 (メタデータ) から選ぶ。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP SAML Security Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "XML 署名ラッピングが成立する根本の原因は何か?",
-          "a": "署名検証が確認した XML 要素と、アプリがユーザー情報を読み出す XML 要素が別物でもよい実装になっていること。署名が正しくても、利用する Assertion が保護されている保証がない。",
-          "choices": ["検証した要素と、ログインに使う要素が別でもよい実装", "署名アルゴリズムに SHA-1 を許している", "XML のパーサーが DTD を許可している", "署名鍵が文書内の KeyInfo に含まれている"]
-        }
-      ]
-    },
-    {
-      "id": "saml-2",
-      "chapter": "saml",
-      "text": "コメント挿入による NameID の切り詰め (2018 年): NameID の中に XML コメントを差し込むと、署名の検証は通るのに、アプリが読むユーザー名が変わる。",
-      "thread": [
-        "仕組みは 2 つの食い違い。署名の正規化 (C14N) はコメントを除去するので、コメントを挿入しても署名は有効のまま。一方、ライブラリの NameID の取り出しはコメントで分割されたテキストノードの一部だけを読む。",
-        "Okta の解説例: `not-an-<!-- comment -->admin@okta.com` から admin@okta.com だけが取り出されうる。署名された内容と、解釈された内容がずれる。",
-        "対策は、パース時にコメントを除去する、NameID に複数の子ノードがあれば拒否する、子ノードを連結しない。ライブラリを最新にする。"
-      ],
-      "sources": [
-        {
-          "title": "Okta: A Breakdown of the New SAML Authentication Bypass Vulnerability",
-          "url": "https://developer.okta.com/blog/2018/02/27/a-breakdown-of-the-new-saml-authentication-bypass-vulnerability"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "コメントを挿入しても署名検証が成功するのはなぜか?",
-          "a": "署名のための正規化がコメントを除去する方式で、コメントの有無にかかわらず同じバイト列になり、署名値が一致するため。問題は検証後の値の取り出しの側にある。",
-          "choices": ["正規化がコメントを除去し、署名値は変わらないから", "コメントは署名の対象外で検証されないから", "署名が NameID の先頭部分だけを対象とするから", "コメントで SHA-1 の衝突が起こせるから"]
-        }
-      ]
-    },
-    {
-      "id": "saml-3",
-      "chapter": "saml",
-      "text": "SAML の SP が最低限確認すること: 署名が通っただけではログインを許してはいけない。",
-      "thread": [
-        "OWASP SAML Cheat Sheet の項目。署名は許可された IdP の鍵と許可されたアルゴリズムで、SHA-1 は拒否する。",
-        "Audience は SP の EntityID と一致。Destination は自分の ACS URL と一致、SubjectConfirmationData の Recipient も確認する (他の SP 宛てのレスポンスの再利用を防ぐ)。",
-        "InResponseTo は AuthnRequest の ID と一致 (SP 起点)。NotBefore / NotOnOrAfter の範囲内であること。再生を検知する。",
-        "RelayState に URL を入れるなら許可リストで検証する (オープンリダイレクトの防止)。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP SAML Security Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/SAML_Security_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "Audience と Recipient / Destination を検証しないと、どんな攻撃が可能になるか?",
-          "a": "同じ IdP を使う別の SP 宛てに発行された正規の SAML レスポンスを、こちらの SP に持ち込んでログインできる (クロス SP の再利用)。宛先の検証がこれを防ぐ。",
-          "choices": ["別の SP 宛ての正規レスポンスを持ち込まれる", "IdP の署名鍵が盗まれる", "SP の秘密鍵でレスポンスが復号される", "ログイン画面がフィッシングされる"]
-        }
-      ]
-    },
-    {
-      "id": "az-1",
-      "chapter": "authz",
-      "text": "IDOR / BOLA: URL やパラメーターの ID を書き換えるだけで他人のオブジェクトにアクセスできる、オブジェクト単位の認可チェックの欠如。API では BOLA (Broken Object Level Authorization) とも呼ばれる。",
-      "thread": [
-        "成立に必要なのは 3 つ: オブジェクト、そこへの参照 (ID、UUID、スラッグなど)、そして認可チェックの欠如 (OWASP)。",
-        "対策は、オブジェクトにアクセスするたびに権限を確認すること。検索を現在のユーザー配下に絞る (例: currentUser.projects から探す) のも有効。",
-        "UUID などの推測しにくい ID は多層防御の一部にすぎない。URL が漏れたり共有されたりすれば突破される。認可チェックの代わりにはならない。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP IDOR Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: IDOR",
-          "url": "https://portswigger.net/web-security/access-control/idor"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ID を UUID にすれば IDOR は防げるか?",
-          "a": "防げない。UUID は推測を難しくするだけで、URL の漏洩や共有があれば他人のオブジェクトにアクセスできる。オブジェクトごとの認可チェックが本質的な対策。",
-          "choices": ["防げない。推測は難しいが URL 漏洩で突破される", "防げる。UUID は推測できず安全だから", "防げる。ただし UUID v1 に限る", "防げない。UUID は一意性が保証されないから"]
-        }
-      ]
-    },
-    {
-      "id": "az-2",
-      "chapter": "authz",
-      "text": "権限昇格: 水平 (同じ権限の他ユーザーのデータにアクセス) と垂直 (より高い権限の機能を使う) がある。\n\nIDOR は主に水平だが、参照先が管理者アカウントや権限情報なら垂直にもつながる。",
-      "thread": [
-        "PortSwigger の例。顧客番号を書き換えて他の顧客の情報を見るのが水平。対象を高権限のユーザーに替えたり、アカウント画面のパラメーターを変更したりして垂直に発展する場合がある。",
-        "認可は「ログインしているか」ではなく、「このユーザーがこのオブジェクトに、この操作をしてよいか」を毎回サーバー側で確認する。非表示にしたボタンは防御にならない。"
-      ],
-      "sources": [
-        {
-          "title": "PortSwigger Web Security Academy: IDOR",
-          "url": "https://portswigger.net/web-security/access-control/idor"
-        },
-        {
-          "title": "OWASP IDOR Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "認可チェックを UI のボタンの表示制御だけで実装すると、なぜ不十分か?",
-          "a": "攻撃者は UI を経由せず、リクエストを直接組み立てて送れる。サーバー側が各リクエストで権限を確認しない限り、非表示の機能も呼び出せる。",
-          "choices": ["攻撃者がリクエストを直接組み立てて送れるから", "ボタンの非表示は一部のブラウザで効かないから", "UI の制御が JavaScript で書かれているから", "ボタンが非表示だと API が実行されないから"]
-        }
-      ]
-    },
-    {
-      "id": "az-3",
-      "chapter": "authz",
-      "text": "マスアサインメント: リクエストのパラメーターをフレームワークが自動でオブジェクトに束ねる機能を悪用し、開発者が公開するつもりのなかったフィールド (isAdmin、role など) を書き換える。",
-      "thread": [
-        "OWASP の例: 登録フォームに isAdmin はないが、攻撃者が isAdmin=true をリクエストに足すと、フレームワークがそれを設定して管理者になる。ソースコードがなくても、フィールド名は推測できる。",
-        "対策は DTO (編集してよい項目だけを持つ入力用オブジェクト) か、書き込みを許可するフィールドの許可リスト。ブラックリストは新しい項目の追加で破れるので避ける。",
-        "DTO や許可リストはフィールドの制限であり、そのオブジェクトを操作してよいかの認可チェックの代わりにはならない。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP Mass Assignment Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "マスアサインメント対策に、ブラックリストよりも許可リストが推奨されるのはなぜか?",
-          "a": "ブラックリストは、後から追加された機微なフィールドの登録を忘れると、そのまま書き換え可能になる。許可リストは明示した項目以外を既定で拒否するため、追加漏れが安全側に倒れる。",
-          "choices": ["追加した機微な項目の登録漏れが危険に直結する", "許可リストのほうが実行速度が速くなるから", "ブラックリストは HTTP メソッドに非対応だから", "許可リストは認可チェックを不要にするから"]
-        }
-      ]
-    },
-    {
-      "id": "wa-1",
-      "chapter": "impl",
-      "text": "WebAuthn の実装ミス (1) origin と rpId の未検証: ブラウザは署名に origin を含めるが、サーバーがそれを期待値と照合しなければ、偽サイトで取れた署名を受理してしまう。",
-      "thread": [
-        "WebAuthn Level 3 の登録検証 (7.1) の手順: clientDataJSON の type が webauthn.create であること (7)。origin が RP の期待する origin のいずれかであること (9)。authData の rpIdHash が期待する RP ID の SHA-256 であること (14)。",
-        "フィッシング耐性は、ブラウザが origin を記録することと、RP が origin と rpIdHash を検証することの両方が揃って成立する。検証を省くと、WebAuthn を使っているのに耐性が失われる。",
-        "認証 (7.2) でも同様の検証が必要。登録と認証で、検証項目が漏れていないかを突き合わせる。"
-      ],
-      "sources": [
-        {
-          "title": "Web Authentication Level 3 (W3C)",
-          "url": "https://www.w3.org/TR/webauthn-3/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "サーバーが clientDataJSON の origin を検証しないと、WebAuthn のどの利点が失われるか?",
-          "a": "署名が RP の正規ドメインに結びつくというフィッシング耐性。偽ドメインで生成された応答でも、origin を確認しないサーバーは受理してしまう。",
-          "choices": ["署名が正規ドメインに結びつくフィッシング耐性", "署名が秘密鍵で行われるという安全性", "ユーザー検証 (UV) が行われること", "認証器が端末内に保存される利点"]
-        }
-      ]
-    },
-    {
-      "id": "wa-2",
-      "chapter": "impl",
-      "text": "WebAuthn の実装ミス (2) challenge の使い回し・未照合: challenge は、その 1 回の儀式に署名を結びつける乱数。\n\n固定値、使い回し、期限切れの放置、リクエストへの結びつけなしは、署名を再利用 (リプレイ) されうる。",
-      "thread": [
-        "登録検証の手順 8: clientDataJSON の challenge が、RP が最初に送った challenge (base64url) と一致すること。",
-        "実装上は、challenge を暗号論的乱数で儀式ごとに生成し、サーバー側でセッションなどに保存し、照合したら破棄する。"
-      ],
-      "sources": [
-        {
-          "title": "Web Authentication Level 3 (W3C)",
-          "url": "https://www.w3.org/TR/webauthn-3/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "challenge を固定値にしてしまうと、なぜ問題か?",
-          "a": "ある時点の正規の署名付き応答を、攻撃者が記録して再送できる。毎回違う challenge を発行して照合することで、その儀式 1 回限りの応答だけが有効になる。",
-          "choices": ["記録した正規の署名付き応答を再送できる", "署名アルゴリズムが弱くなる", "公開鍵がサーバーから漏れる", "ユーザー検証 (UV) が省略される"]
-        }
-      ]
-    },
-    {
-      "id": "wa-3",
-      "chapter": "impl",
-      "text": "WebAuthn の実装ミス (3) UV (ユーザー検証) の未確認: UP (ユーザー在席) は「誰かがタッチした」だけを示し、UV は「生体や PIN で本人確認した」ことを示す。パスワードの代わりに使うなら UV が必要。",
-      "thread": [
-        "登録検証の手順 16: RP がユーザー検証を要求する場合、authData の UV ビットが 1 であること。認証でも同様に確認する。",
-        "クライアントのオプションで userVerification を required にしても、サーバー側で UV ビットを確認しなければ強制にならない。",
-        "クレデンシャル記録の uvInitialized が false の間は、UV フラグを認証要素として頼ってはならない (MUST NOT)。"
-      ],
-      "sources": [
-        {
-          "title": "Web Authentication Level 3 (W3C)",
-          "url": "https://www.w3.org/TR/webauthn-3/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "userVerification: required をクライアントに渡すだけでは、本人確認の強制として足りないのはなぜか?",
-          "a": "クライアント側のオプションは要求にすぎず、サーバーが返ってきた authData の UV ビットを確認しなければ、UV なしの応答も受理してしまうため。強制はサーバーの検証で成立する。",
-          "choices": ["サーバーが UV ビットを確認しないと強制にならない", "クライアントのオプションはブラウザが無視する", "required は 1 回の儀式の間にしか効かない", "UV は登録時にしか確認できない仕様だから"]
-        }
-      ]
-    },
-    {
-      "id": "wa-4",
-      "chapter": "impl",
-      "text": "演習: PortSwigger Web Security Academy の Authentication / OAuth authentication / JWT / Access control の各ラボで、この章までの攻撃が実際にどう成立し、どこで防げるかを手を動かして確かめられる。",
-      "thread": [
-        "ラボの一覧は All labs ページのカテゴリ (authentication、oauth-authentication、jwt、access-control-vulnerabilities) から開ける。",
-        "やり方: 先に防御側の仕様 (RFC 9700 や RFC 8725) の該当項目を読み、ラボを解いたあとに「どの検証が欠けていたか」を自分の言葉で言い直す。"
-      ],
-      "sources": [
-        {
-          "title": "PortSwigger Web Security Academy: All labs",
-          "url": "https://portswigger.net/web-security/all-labs"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: Authentication vulnerabilities",
-          "url": "https://portswigger.net/web-security/authentication"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: OAuth authentication",
-          "url": "https://portswigger.net/web-security/oauth"
-        },
-        {
-          "title": "PortSwigger Web Security Academy: JWT attacks",
-          "url": "https://portswigger.net/web-security/jwt"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ラボを解いたあと、振り返りとして何を言語化すると学習効果が高いか?",
-          "a": "攻撃が成立した原因が「どの検証 (redirect_uri の一致、aud、署名アルゴリズムの固定、認可チェックなど) の欠如か」と、それを防ぐ具体的な検証内容。",
-          "choices": ["どの検証の欠如で成立したかと、その防ぎ方", "ラボの解答手順を最短で再現する方法", "攻撃に使ったペイロードの一覧", "ラボを解くのにかかった時間"]
-        }
-      ]
+     "q": "脅威モデルで攻撃者の能力を先に決める主な理由は？",
+     "a": "能力を区切ると、対策の有効範囲が判断できる。氏名の特定や責任追及が目的ではなく、対策を 1 つに絞るものでもない。",
+     "choices": [
+      "どの対策がどの攻撃者に効くかを対応づけるため",
+      "攻撃者の氏名や所属組織を特定するため",
+      "対策を 1 つに絞って実装コストを下げるため",
+      "攻撃を受けたあとに責任の所在を決めるため"
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "threat-model-2",
+   "chapter": "threat-model",
+   "status": "draft",
+   "text": "NIST SP 800-63B-4 は認証器 (authenticator) への脅威を、盗難、複製、盗聴、オフライン推測、フィッシング、ソーシャルエンジニアリング、認証疲労 (authentication fatigue)、オンライン推測、端末の侵害などに整理し、脅威ごとに緩和策を対応づけている。",
+   "thread": [
+    "例: ソーシャルエンジニアリングには、カスタマーサービス担当者のような第三者に社会工学のリスクを生む認証器を避ける、と対応づけられている",
+    "認証疲労には、承認ボタンではなく秘密の転送を求める方式を使う、という緩和策が示される",
+    "「1 つの万能策」ではなく、脅威ごとに対策を選ぶという考え方が表に表れている",
+    "次章以降は、この脅威のうち主なものを 1 つずつ掘り下げる"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Authenticator Threats",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#authenticator-threats",
+     "note": "脅威の一覧と緩和策の対応表"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "NIST SP 800-63B-4 が認証疲労への緩和策として示す方向は？",
+     "a": "承認だけで通る方式が疲労の標的になるため、秘密の転送を求める方式を使う。通知を増やすと逆効果で、文言や端末数は本質的な緩和にならない。",
+     "choices": [
+      "承認ボタンではなく、秘密の転送を求める方式にする",
+      "承認の通知を、より頻繁に送って気づかせる",
+      "承認画面の文言を、より丁寧にする",
+      "承認できる端末を、必ず 1 台に限る"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "threat-model-3",
+   "chapter": "threat-model",
+   "status": "draft",
+   "text": "脅威を洗い出す手法に STRIDE (なりすまし、改ざん、否認、情報漏えい、サービス拒否、権限昇格の頭文字) がある。見つけた脅威への対応は、緩和 (Mitigate)、排除 (Eliminate)、転嫁 (Transfer)、受容 (Accept) から選ぶ。",
+   "thread": [
+    "認証なら「なりすまし」が中心だが、ロックアウトの悪用はサービス拒否、回復の悪用は権限昇格の入口になる",
+    "攻撃ツリーは、攻撃者の目的を根にして、そこへ至る手段を枝に分ける表現",
+    "受容はリスクを認めて残すこと。理由と範囲を記録しないと、見落としと区別がつかない",
+    "脅威モデルは一度で終わらず、機能追加や構成変更のたびに見直す"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Threat Modeling Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Threat_Modeling_Cheat_Sheet.html",
+     "note": "STRIDE、攻撃ツリー、脅威への対応の 4 種類"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "脅威への対応として、OWASP が挙げる 4 種類に含まれないものは？",
+     "a": "4 種類は緩和・排除・転嫁・受容。「受容」は理由を記録して残す判断で、無視とは違う。",
+     "choices": [
+      "無視 (気づかなかったことにして記録しない)",
+      "緩和 (Mitigate)",
+      "転嫁 (Transfer)",
+      "受容 (Accept)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "credential-1",
+   "chapter": "credential",
+   "status": "draft",
+   "text": "総当たり系は 3 種類ある。ブルートフォースは 1 つのアカウントに多数のパスワードを試す。クレデンシャルスタッフィングは、他サービスで漏えいした ID とパスワードの組を使い回す。パスワードスプレーは、少数の有名なパスワードを多数のアカウントに試す。",
+   "thread": [
+    "試行の形が違うので、「アカウント単位の失敗回数」だけでは検知できないものがある (スプレーは各アカウントの失敗が少ない)",
+    "スタッフィングの前提は、利用者のパスワードの使い回し。サービス側が漏えいしていなくても成立する",
+    "OWASP は、最も有効な防御は MFA だとし、Microsoft の分析で 99.9% のアカウント侵害を防げると紹介している (OWASP が引用する Microsoft の分析)"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Credential Stuffing Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html",
+     "note": "3 種類の定義、MFA が最良の防御であるという記述"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "パスワードスプレーの説明として正しいものは？",
+     "a": "スプレーは「少数のパスワード × 多数のアカウント」。1 アカウントへの大量試行はブルートフォース、漏えいした組の流用はスタッフィング。盗聴は別の攻撃。",
+     "choices": [
+      "少数のよくあるパスワードを、多数のアカウントに試す",
+      "1 つのアカウントに、膨大なパスワードを試す",
+      "他サービスで漏えいした組を、そのまま流用する",
+      "通信を盗聴して、パスワードを読み取る"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "credential-2",
+   "chapter": "credential",
+   "status": "draft",
+   "text": "総当たり対策は 1 つに頼らず重ねる。OWASP は MFA を最良としたうえで、CAPTCHA (完全ではない)、IP の評判、デバイスの特徴の照合、漏えいパスワードの検査 (Pwned Passwords など)、侵害の通知などを層として挙げる。",
+   "thread": [
+    "IP 単位の制限は、攻撃者がプロキシ網で IP を分散させると効きにくい。だから IP だけに頼らない",
+    "漏えい済みパスワードの検査は、スタッフィングの成功率を下げる。登録時やログイン時に照合する",
+    "NIST SP 800-63B-4 は、認証器ごとの連続した失敗を最大 100 回までに制限するよう求め、ボット対策や待ち時間の増加などの追加手段も挙げる (100 回は上限)",
+    "層を重ねる理由は、各層に抜け道があるため。1 つ破られても残りで止める"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Credential Stuffing Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Credential_Stuffing_Prevention_Cheat_Sheet.html",
+     "note": "層ごとの対策と限界"
+    },
+    {
+     "title": "NIST SP 800-63B-4 Rate Limiting",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#throttle",
+     "note": "失敗回数の上限と追加手段"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "IP アドレス単位の制限だけでは不十分とされる理由は？",
+     "a": "攻撃元を分散されると、IP 単位の回数は増えない。IP の評判は層の 1 つとして有効だが、単独では足りない。MFA とは併用できる。",
+     "choices": [
+      "プロキシ網などで攻撃元の IP を分散できるため",
+      "IP アドレスは、暗号化されて読み取れないため",
+      "IP の制限は、法律で禁止されているため",
+      "IP 単位の制限は、MFA と同時に使えないため"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "credential-3",
+   "chapter": "credential",
+   "status": "draft",
+   "text": "アカウントのロックアウトは、失敗回数を IP ではなくアカウントに結びつける。ただしロックを悪用すると他人を締め出せる (DoS)。OWASP は、段階的に待ち時間を延ばす方式を示し、パスワード再設定の流れは使えるようにしておくよう勧める。",
+   "thread": [
+    "恒久ロックは、攻撃者が他人のアカウントを意図的にロックできるため避ける。時間で解ける形にする",
+    "再設定の試行でアカウントをロックしないよう、Forgot Password のチートシートも述べている",
+    "ロックと MFA は排他ではない。ロックは総当たりの速度を落とす用途"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Authentication Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+     "note": "ロックアウトの単位、段階的な待ち時間、DoS の注意"
+    },
+    {
+     "title": "OWASP Forgot Password Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html",
+     "note": "再設定の試行でロックしない"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ロックアウトを恒久的にしないほうがよい主な理由は？",
+     "a": "ロックを悪用した DoS を避けるため、時間で解ける形にする。他の選択肢は誤り。",
+     "choices": [
+      "他人のアカウントを意図的にロックして使えなくできるため",
+      "ロックすると、パスワードが自動で変更されるため",
+      "ロックは、MFA を有効にすると動かなくなるため",
+      "ロックの記録が、監査ログに残らなくなるため"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "credential-4",
+   "chapter": "credential",
+   "status": "draft",
+   "text": "ログインの応答は、アカウントの存在を教えないように揃える。OWASP は、エラーメッセージを汎用にし、ステータスコードも統一し、存在しないユーザーで早く終了せず処理時間も揃えるよう述べる。",
+   "thread": [
+    "「パスワードが違います」と「ユーザーが存在しません」を出し分けると、存在するアカウントの一覧を集められる",
+    "本文が同じでも、200 と 403 の違いや応答時間の差から見分けられる。だから統一する",
+    "存在確認を防ぐのは、スプレーやスタッフィングの的を絞らせないため"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Authentication Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+     "note": "汎用エラー、ステータスコードと処理時間の統一"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "存在しないユーザーでログインが失敗するとき、応答として望ましいのは？",
+     "a": "違いがあると、存在確認に使われる。文言だけでなくステータスコードと処理時間も揃える。",
+     "choices": [
+      "存在するユーザーの失敗と、文言・コード・時間を揃える",
+      "「ユーザーが存在しません」と、はっきり伝える",
+      "存在しない場合だけ、処理を早く打ち切る",
+      "存在しない場合は、応答を返さず接続を切る"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "phishing-1",
+   "chapter": "phishing",
+   "status": "draft",
+   "text": "手入力するワンタイムコード (OTP) は、フィッシング耐性がない。NIST SP 800-63B-4 は、OTP や帯域外 (OOB) コードの手入力は、出力が認証のセッションに結びつかないため、耐性があるとは認めない。",
+   "thread": [
+    "偽サイトに入れたコードは、攻撃者が本物のサイトへ中継できる。コード自体に「どのサイト向けか」の情報が無いため",
+    "耐性を作る方法は 2 つ。チャネルバインディングと、検証者名のバインディング。後者の例が WebAuthn",
+    "チャネルバインディングのほうが、より安全と位置づけられている",
+    "詳しい WebAuthn の仕組みは別トピックで扱う"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Verifier Name Binding",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#verifier-name-binding",
+     "note": "検証者名のバインディングと手入力 OTP の扱い"
+    },
+    {
+     "title": "NIST SP 800-63B-4 Channel Binding",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#channel-binding",
+     "note": "チャネルバインディング"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "手入力の OTP がフィッシング耐性を持たない理由は？",
+     "a": "偽サイトに入れたコードを本物へ中継できる。使い捨てや桁数の問題ではない。",
+     "choices": [
+      "出力が認証のセッションに結びつかず、中継されうるため",
+      "OTP は、6 桁では短すぎて推測されるため",
+      "OTP は、1 度しか使えないため",
+      "OTP の生成に、暗号が使われていないため"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "phishing-2",
+   "chapter": "phishing",
+   "status": "draft",
+   "text": "AiTM (adversary-in-the-middle) は、リバースプロキシで本物のサイトを中継し、パスワードと MFA の入力を通過させてセッションを得る。OWASP の MFA チートシートも、リバースプロキシ型のフィッシングを攻撃パターンとして挙げる。",
+   "thread": [
+    "防ぐ側の鍵は、認証の応答が「どのサイト向けか」に結びつくこと。WebAuthn は生成時にオリジンへ結びつく",
+    "CISA は、FIDO / WebAuthn と PKI ベースを最も強い方式とし、アプリの OTP とプッシュ (番号照合) は、フィッシングに弱いと整理する",
+    "SMS と音声は、最も弱い方式とされる"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Multifactor Authentication Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
+     "note": "MFA への攻撃パターン (リバースプロキシ型フィッシング)"
+    },
+    {
+     "title": "CISA Implementing Phishing-Resistant MFA",
+     "url": "https://www.cisa.gov/sites/default/files/publications/fact-sheet-implementing-phishing-resistant-mfa-508c.pdf",
+     "note": "MFA 方式の強度の順位"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "CISA の整理で、フィッシングに最も強いとされる MFA は？",
+     "a": "FIDO / WebAuthn と PKI ベースが最も強い。アプリの OTP や番号照合のプッシュはフィッシングに弱く、SMS・音声は最も弱い。",
+     "choices": [
+      "FIDO / WebAuthn と PKI ベースの方式",
+      "SMS で届くワンタイムコード",
+      "認証アプリが表示する OTP",
+      "承認ボタンだけのプッシュ通知"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "phishing-3",
+   "chapter": "phishing",
+   "status": "draft",
+   "text": "MFA 疲労 (プッシュ爆撃) は、承認通知を何度も送り、利用者が誤って承認するのを待つ。NIST SP 800-63B-4 は、承認だけの OOB は認証疲労のため認めない。OWASP は、番号照合 (number matching) や通知の回数制限を挙げる。",
+   "thread": [
+    "承認ボタンだけでは、「本当にそのログインか」を確認させられない。番号を入力させると、画面を見ていない承認が通らない",
+    "照合する秘密の一覧から選ばせる方式だけでは、NIST は十分としない",
+    "メールを OOB に使ってはならない、とも書かれている",
+    "CISA によると、番号照合付きプッシュはプッシュ爆撃には強いが、フィッシングには弱い"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Out-of-Band Authenticators",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#oob",
+     "note": "承認型 OOB の扱い、メールの禁止"
+    },
+    {
+     "title": "OWASP Multifactor Authentication Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
+     "note": "番号照合と通知の回数制限"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "番号照合 (number matching) が MFA 疲労に効く理由は？",
+     "a": "画面の番号が必要になり、漫然とした承認が通らない。ただし番号照合のプッシュは、フィッシング耐性までは持たない。",
+     "choices": [
+      "画面を見ない承認では通らず、利用者の関与が必要になるため",
+      "通知の送信回数が、自動的に 0 回になるため",
+      "番号が、攻撃者の端末に表示されるため",
+      "番号を入力すれば、フィッシングにも耐性ができるため"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "session-attacks-1",
+   "chapter": "session-attacks",
+   "status": "draft",
+   "text": "セッション固定 (session fixation) は、攻撃者が知っているセッション ID を被害者に使わせ、被害者がログインしたあとにその ID で乗っ取る攻撃。防ぐ鍵は、認証など権限が変わるたびにセッション ID を新しく発行すること。",
+   "thread": [
+    "認証の前後で ID が同じだと、認証前に攻撃者が知った ID が、そのまま認証済みになる",
+    "OWASP は、サーバーが発行していない ID を拒否する厳格なモード、URL から ID を受け付けないことも述べる",
+    "再発行は、権限の変更全般 (ログイン、権限昇格、再認証など) が対象"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Session Management Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
+     "note": "ID の再発行、厳格モード、URL からの受け付け禁止"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "セッション固定への基本的な対策は？",
+     "a": "認証前の ID を引き継がないことが要点。URL への ID の埋め込みはかえって危険。",
+     "choices": [
+      "ログインなど権限が変わるたびに、ID を新しく発行する",
+      "ログイン後も、同じ ID を長く使い続ける",
+      "ID を、URL のパラメーターで渡す",
+      "ID の文字数を、短くして扱いやすくする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "session-attacks-2",
+   "chapter": "session-attacks",
+   "status": "draft",
+   "text": "セッション ID は盗まれると持ち主として扱われる。NIST SP 800-63B-4 は、セッションの秘密に 64 ビット以上、Secure・HttpOnly・SameSite などの Cookie 属性を求め、localStorage に置かないことも述べる。サーバー側で無効にできる設計も要る。",
+   "thread": [
+    "ログアウトは、Cookie を消すだけでは足りない。サーバー側でセッションを無効にする (OWASP)",
+    "無活動のタイムアウトと、絶対的な有効期限の両方を持たせる",
+    "盗まれた秘密の使い回しを抑える手法として、端末に結びつけるセッション (DBSC) が挙げられている",
+    "脅威としては、XSS と CSRF が挙がっている"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Session Management",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#sessmgmt",
+     "note": "秘密の強度、Cookie の扱い、保存場所"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
+     "note": "サーバー側での無効化、タイムアウト"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ログアウトの実装として適切なものは？",
+     "a": "Cookie を消すだけでは、控えた ID がサーバーで有効なまま。ブラウザーを閉じても確実に終わらない。",
+     "choices": [
+      "サーバー側でセッションを無効にする",
+      "ブラウザーの Cookie を消すだけにする",
+      "ブラウザーを閉じれば自動で終わるとみなす",
+      "画面をログイン画面へ戻すだけにする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "session-attacks-3",
+   "chapter": "session-attacks",
+   "status": "draft",
+   "text": "ログイン CSRF は、攻撃者が自分のアカウントに被害者をログインさせる攻撃。被害者はそれと気づかず、自分の情報を攻撃者のアカウントに入力しうる。OWASP は、ログインフォームにも認証前 (pre-session) のトークンを付け、認証後はその前セッションを破棄するよう述べる。",
+   "thread": [
+    "通常の CSRF はログイン済みの権限を悪用するが、ログイン CSRF は「ログインさせる」こと自体が目的",
+    "ログインの前にも状態を結びつける必要があるのが、見落とされやすい点",
+    "Cookie の SameSite 属性は別トピックで詳しく扱う"
+   ],
+   "sources": [
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "ログイン CSRF の説明と、認証前トークンによる対策"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ログイン CSRF で起きることは？",
+     "a": "目的は被害者を攻撃者のアカウントへログインさせること。他の選択肢は別の攻撃。",
+     "choices": [
+      "被害者が、攻撃者のアカウントにログインさせられる",
+      "攻撃者が、被害者のパスワードを読み取る",
+      "被害者のセッション ID が、URL から漏れる",
+      "攻撃者が、被害者のアカウントをロックする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "oauth-attacks-1",
+   "chapter": "oauth-attacks",
+   "status": "draft",
+   "text": "リダイレクト URI の検証が緩いと、認可コードやトークンが攻撃者のもとへ送られる。RFC 9700 は、クライアントの登録 URI との完全な文字列一致を求める (ネイティブアプリの localhost のポートだけが例外)。",
+   "thread": [
+    "ワイルドカードや前方一致は、想定外の URL を通す。RFC 9700 はワイルドカードの誤りの例を載せている",
+    "登録済みドメインのサブドメインが乗っ取られると、正規の URI に見えるまま奪われる",
+    "クライアント側にオープンリダイレクターがあると、そこを経由して転送される。作らない",
+    "完全一致が効くのは、「どこへ返してよいか」を事前に固定できるから"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 2.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1",
+     "note": "リダイレクト URI の完全一致、オープンリダイレクターの禁止"
+    },
+    {
+     "title": "RFC 9700 Section 4.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-4.1",
+     "note": "検証の不備による攻撃"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "リダイレクト URI の検証として RFC 9700 が求めるのは？",
+     "a": "完全一致が基本 (ネイティブアプリの localhost のポートだけが例外)。ワイルドカードや前方一致は想定外の URL を通す。",
+     "choices": [
+      "登録済みの URI との完全な文字列一致",
+      "ドメイン名が一致していれば、パスは自由",
+      "ワイルドカードで、サブドメインをまとめて許可",
+      "先頭が一致していれば許可する前方一致"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "oauth-attacks-2",
+   "chapter": "oauth-attacks",
+   "status": "draft",
+   "text": "認可コード注入は、攻撃者が盗んだ認可コードを、被害者側のセッションへ差し込む攻撃。RFC 9700 は、PKCE か nonce で防ぐと述べる。公開クライアントは PKCE が必須 (MUST) で、nonce は公開クライアントを守れない。",
+   "thread": [
+    "PKCE は、コードを要求したクライアントだけが持つ検証値 (code_verifier) と結びつける。コードだけ盗んでも引き換えられない",
+    "認可サーバーは、S256 を使う PKCE を必ず対応する。認可リクエストに code_challenge が無いのに code_verifier が来たら拒否する (ダウングレード対策)",
+    "機密クライアントにも、推奨 (RECOMMENDED) とされる"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 2.1.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1.1",
+     "note": "PKCE の必須・推奨・拒否の要件"
+    },
+    {
+     "title": "RFC 9700 Section 4.5",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-4.5",
+     "note": "認可コード注入と対策"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "公開クライアントでの PKCE について、RFC 9700 の記述は？",
+     "a": "公開クライアントは MUST。機密クライアントでも推奨される。",
+     "choices": [
+      "使わなければならない (MUST)",
+      "任意で、使わなくてもよい",
+      "機密クライアントでだけ必要",
+      "暗黙的フローでのみ必要"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "oauth-attacks-3",
+   "chapter": "oauth-attacks",
+   "status": "draft",
+   "text": "Mix-Up 攻撃は、クライアントが複数の認可サーバーを使い、そのうち 1 つを攻撃者が運営するとき、認可レスポンスの発行元を取り違えさせる。RFC 9700 は、この場合に対策を必須とし、iss パラメーター (RFC 9207) の照合を挙げる。",
+   "thread": [
+    "クライアントは、iss が期待する発行元と一致しなければ拒否する (RFC 9207)",
+    "認可サーバーが 1 つだけなら、この攻撃は成り立たない。2 つ目を足したときに初めて問題になる",
+    "別の手段として、認可サーバーごとにリダイレクト URI を分ける方法もあるが、他に手段がないときだけにする"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 4.4",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-4.4",
+     "note": "Mix-Up の前提条件と対策"
+    },
+    {
+     "title": "RFC 9207 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9207#section-2",
+     "note": "iss の照合"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Mix-Up 攻撃への主な対策は？",
+     "a": "iss を照合して、発行元の取り違えを検出する。サーバーを 1 つにすれば成立しないが、複数使う前提での対策は iss の照合。",
+     "choices": [
+      "認可レスポンスの iss を、期待する発行元と照合する",
+      "state の値を、毎回短くする",
+      "認可コードの有効期限を、長くする",
+      "認可サーバーを、必ず 1 つに減らす"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "oauth-attacks-4",
+   "chapter": "oauth-attacks",
+   "status": "draft",
+   "text": "トークンは経路から漏れる。RFC 9700 は、Referer ヘッダーやブラウザー履歴からの漏えいを挙げ、Referrer-Policy や第三者コンテンツの排除で減らすよう述べる。盗まれても使えないよう、mTLS や DPoP による送信者制約も勧める。",
+   "thread": [
+    "送信者制約は、トークンを特定の鍵の持ち主にだけ使えるようにする。盗まれても、鍵が無ければ使えない",
+    "受け取る側 (リソースサーバー) は、自分宛てかどうか (audience) を確認する",
+    "リフレッシュトークンは、送信者制約をかけるか、使うたびに更新 (ローテーション) する"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 4.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-4.2",
+     "note": "Referer での漏えいと対策"
+    },
+    {
+     "title": "RFC 9700 Section 4.14",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-4.14",
+     "note": "リフレッシュトークンの扱い"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "送信者制約トークン (mTLS / DPoP) の狙いは？",
+     "a": "トークンを鍵の持ち主に結びつける。有効期限や同意とは別の話。",
+     "choices": [
+      "盗まれても、鍵を持たない者には使えないようにする",
+      "トークンの文字列を、短くする",
+      "認可コードの有効期限を延ばす",
+      "ユーザーに、毎回同意を求める"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "oauth-attacks-5",
+   "chapter": "oauth-attacks",
+   "status": "draft",
+   "text": "古い付与方式は使わない。RFC 9700 は、暗黙的フロー (implicit) を使うべきでない (SHOULD NOT)、リソースオーナーのパスワードクレデンシャルを渡す方式 (ROPC) を使ってはならない (MUST NOT) と述べる。",
+   "thread": [
+    "暗黙的フローは、アクセストークンがリダイレクトの URL に載るため、漏えいや注入に弱い",
+    "ROPC は、クライアントがパスワードを直接扱うため、OAuth の目的 (パスワードを渡さない) に反する",
+    "代わりに、認可コードフローと PKCE を使う"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9700 Section 2.1.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2",
+     "note": "暗黙的フローを避ける"
+    },
+    {
+     "title": "RFC 9700 Section 2.4",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.4",
+     "note": "ROPC の禁止"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 9700 が MUST NOT とする付与方式は？",
+     "a": "ROPC は使ってはならない。暗黙的フローは SHOULD NOT。",
+     "choices": [
+      "リソースオーナーのパスワードクレデンシャル (ROPC)",
+      "認可コードと PKCE の組み合わせ",
+      "クライアントクレデンシャル",
+      "リフレッシュトークンの利用"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "jwt-attacks-1",
+   "chapter": "jwt-attacks",
+   "status": "draft",
+   "text": "JWT の alg ヘッダーを信用して検証すると、2 つの攻撃が起きる。署名なし (none) に書き換える攻撃と、RS256 を HS256 に変え、RSA の公開鍵を HMAC の秘密として署名させる鍵の取り違え。対策は、検証側が許可するアルゴリズムを指定すること。",
+   "thread": [
+    "ヘッダーは攻撃者が書ける。署名の検証方法を、検証される側のデータに決めさせてはいけない",
+    "RFC 8725 は、ライブラリが許可アルゴリズムを呼び出し側に指定させる設計であるべきとする",
+    "none は、他の手段で保護されている場合に限って認められる"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8725 Section 2.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725#section-2.1",
+     "note": "none と鍵の取り違え (CVE-2015-9235)"
+    },
+    {
+     "title": "RFC 8725 Section 3.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725#section-3.1",
+     "note": "許可アルゴリズムの指定"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "鍵の取り違え攻撃への基本的な対策は？",
+     "a": "アルゴリズムは検証側が決める。公開鍵は公開が前提で、隠しても解決しない。",
+     "choices": [
+      "検証側が、許可するアルゴリズムを固定する",
+      "JWT を、より長く有効にする",
+      "ヘッダーの alg を、そのまま信用する",
+      "公開鍵を、非公開にする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "jwt-attacks-2",
+   "chapter": "jwt-attacks",
+   "status": "draft",
+   "text": "HMAC (HS256 など) の鍵が弱いと、署名を総当たりで破られる。RFC 8725 は、パスワードをそのまま HS256 の鍵に使ってはならない (MUST NOT) と述べ、十分なエントロピーの鍵を求める。",
+   "thread": [
+    "署名が破られると、攻撃者が任意のクレームを持つ JWT を作れる",
+    "共有鍵の HMAC は、署名と検証で同じ鍵を使う。検証側が漏れても偽造される",
+    "検証側が複数あるなら、公開鍵方式のほうが鍵の配布範囲を絞れる"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8725 Section 2.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725#section-2.2",
+     "note": "弱い HMAC 鍵の危険"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "HS256 の鍵として RFC 8725 が避けるよう述べるのは？",
+     "a": "パスワードを直接鍵にするのは禁止 (MUST NOT)。",
+     "choices": [
+      "人が覚えるパスワードをそのまま鍵にすること",
+      "ランダムに生成した、十分に長い鍵",
+      "鍵を、環境変数などで管理すること",
+      "鍵を、定期的に更新すること"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "jwt-attacks-3",
+   "chapter": "jwt-attacks",
+   "status": "draft",
+   "text": "kid、jku、x5u といったヘッダーは、鍵の取得先を指す入力。そのまま使うと、kid を使ったインジェクションや、jku / x5u による SSRF (サーバーに任意の URL を取りに行かせる攻撃) につながる。RFC 8725 は kid の無害化と jku の許可リスト化を求める。",
+   "thread": [
+    "kid は、鍵を引くためのキーとして DB やファイルの検索に使われる。そこに入力が入り込む",
+    "jku は、鍵の取得先 URL。許可リストにある URL だけを使う",
+    "共通の原則は、JWT のヘッダーを信頼できない入力として検証すること"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8725 Section 2.9",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725#section-2.9",
+     "note": "kid、jku、x5u の危険"
+    },
+    {
+     "title": "RFC 8725 Section 3.10",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725#section-3.10",
+     "note": "kid の無害化、jku の許可リスト"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "jku ヘッダーの URL に対する対策は？",
+     "a": "許可リスト方式にする。署名の検証には鍵が必要で、検証前に取得先が必要になる。",
+     "choices": [
+      "許可リストにある取得先だけを使う",
+      "記載された URL を、そのまま取得する",
+      "どんな URL でも、HTTPS なら信用する",
+      "署名の検証後にだけ取得する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "jwt-attacks-4",
+   "chapter": "jwt-attacks",
+   "status": "draft",
+   "text": "署名が正しくても、別の目的の JWT を受け入れてしまう攻撃がある。RFC 8725 は、iss と sub の検証、aud の検証、typ による明示的な型付けを求め、種類の違う JWT には互いに排他的な検証規則を使うよう述べる。",
+   "thread": [
+    "aud を検証しないと、別のサービス向けに発行された JWT を自分のサービスが受け入れる",
+    "同じ鍵で署名した ID トークンとアクセストークンの取り違えは、typ や aud で見分ける",
+    "検証規則が排他的であれば、ある JWT が両方の検証を通ることはない"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8725 Section 3.9",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725#section-3.9",
+     "note": "aud の検証"
+    },
+    {
+     "title": "RFC 8725 Section 3.12",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725#section-3.12",
+     "note": "種類ごとの排他的な検証規則"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "aud の検証を省くと起きうることは？",
+     "a": "宛先の確認が無いと、他サービス向けのトークンが通る。署名の有効性とは別の検証。",
+     "choices": [
+      "別のサービス向けの JWT を、自分のサービスが受け入れる",
+      "署名が、必ず無効になる",
+      "JWT の有効期限が、自動で延びる",
+      "鍵が、公開される"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "recovery-attacks-1",
+   "chapter": "recovery-attacks",
+   "status": "draft",
+   "text": "認証が強くても、回復が弱ければそこから入られる。NIST SP 800-63B-4 は、1 つの要素で別の要素を取得できてはならない、と述べる。回復の通知は、登録されたすべての連絡先に送るよう求める。",
+   "thread": [
+    "回復コードは、64 ビット以上で、ハッシュして保存する",
+    "発行された回復コードの有効期限は、テキストか音声で最大 10 分、メールで最大 24 時間。検証の試行も制限する",
+    "サポート窓口の本人確認も同じ弱点。NIST は、窓口担当者に社会工学のリスクを生む認証器を避けるよう述べる"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Account Recovery Methods",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#account-recovery-methods",
+     "note": "回復コードの強度、有効期限、通知"
+    },
+    {
+     "title": "NIST SP 800-63B-4 Authenticator Threats",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#authenticator-threats",
+     "note": "社会工学への緩和策"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "アカウント回復の設計として適切なものは？",
+     "a": "通知は登録済みの連絡先すべてに送る。回復コードは期限を設け、ハッシュで保存する。",
+     "choices": [
+      "回復が行われたら、登録済みの連絡先すべてに通知する",
+      "回復の通知は、新しく登録した連絡先にだけ送る",
+      "回復コードを、有効期限なしで発行する",
+      "回復コードを、平文で保存する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "recovery-attacks-2",
+   "chapter": "recovery-attacks",
+   "status": "draft",
+   "text": "パスワード再設定は、応答と手順の両方を固める。OWASP は、存在の有無で応答や時間を変えず、Host ヘッダーから再設定 URL を作らず、トークンは CSPRNG で生成した単回使用にし、完了後は自動ログインせず、既存のセッションを無効にするよう述べる。",
+   "thread": [
+    "Host ヘッダーは攻撃者が書き換えられる。URL をそこから作ると、リンクが攻撃者のドメインを指す",
+    "再設定の完了後は、未使用の再設定リンクも無効にする",
+    "回復用の情報が新しく追加された直後は、それを信頼しない。置き換えられた古い情報も復元しない",
+    "秘密の質問を唯一の手段にしてはならない"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Forgot Password Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html",
+     "note": "再設定の応答、トークン、完了後の扱い"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "再設定リンクの URL を作るときの注意は？",
+     "a": "Host ヘッダーは攻撃者が書き換えられる。トークンは予測できず単回使用にする。",
+     "choices": [
+      "Host ヘッダーから作らず、サーバー側で固定した値を使う",
+      "リクエストの Host ヘッダーから、そのまま作る",
+      "トークンを、連番にして管理しやすくする",
+      "トークンを、何度でも使えるようにする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "recovery-attacks-3",
+   "chapter": "recovery-attacks",
+   "status": "draft",
+   "text": "SMS や音声などの電話網 (PSTN) 経由の認証は、SIM 交換や番号移行で奪われうる。NIST SP 800-63B-4 は PSTN の OOB を制限付きの認証器とし、代替手段を提供するよう求め、SIM の変更や番号移行をリスクの指標として使うことを検討させる。",
+   "thread": [
+    "OWASP の MFA チートシートは、電話番号や SIM の変更を監視し、TOTP やフィッシング耐性のある認証器を優先するよう述べる",
+    "CISA も、SS7 の弱点と SIM スワップを脅威として挙げる",
+    "結論は、電話番号を唯一の回復手段にせず、より強い手段を用意すること"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 PSTN OOB",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b.html#pstnOOB",
+     "note": "制限付き、代替手段、リスク指標"
+    },
+    {
+     "title": "OWASP Multifactor Authentication Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
+     "note": "SIM スワップへの対策"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SIM スワップへの対策として適切なものは？",
+     "a": "番号を奪われる攻撃は、コードの桁数では防げない。変更の監視と、代替手段が要点。",
+     "choices": [
+      "電話番号の変更を監視し、強い認証器も選べるようにする",
+      "電話番号を、唯一の回復手段にする",
+      "SMS のコードを、桁数を増やして送る",
+      "通知を送らず、攻撃者に気づかれないようにする"
+     ]
+    }
+   ]
+  }
+ ]
 }

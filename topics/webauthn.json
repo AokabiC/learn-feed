@@ -1,254 +1,1156 @@
 {
-  "id": "webauthn",
-  "title": "WebAuthn / パスキー",
-  "icon": "🔑",
-  "color": "#00ba7c",
-  "level": 2,
-  "description": "公開鍵でログインする仕組み。登録と認証の流れ、サーバー側の検証、同期パスキー、hybrid まで。",
-  "chapters": [
-    { "id": "basics", "title": "1. 基本の考え方", "explain": {"q": "WebAuthn の基本の仕組みを、パスワードとの違いが分かるように説明すると？", "points": ["登録時に鍵ペアを作り、公開鍵だけをサーバーに渡す", "ログイン時はチャレンジに秘密鍵で署名する", "サイトごとに別の鍵なので、DB が漏れても使い回しも起きない", "rpId とオリジンの対応がフィッシング耐性の土台"]} },
-    { "id": "ceremony", "title": "2. 登録と認証の流れ", "explain": {"q": "登録と認証のセレモニーの流れを説明すると？", "points": ["サーバーがオプションを作る、ブラウザが create() / get() を実行、サーバーが検証する", "登録は公開鍵とクレデンシャル ID、認証は署名 (assertion) が返る", "discoverable credential と allowCredentials 空でユーザー名入力が不要になる", "Conditional UI で入力欄にパスキー候補を出せる"]} },
-    { "id": "verify", "title": "3. サーバー側の検証", "explain": {"q": "認証時にサーバーが何を、なぜ検証するのかを説明すると？", "points": ["type・challenge・origin・rpIdHash・署名を確認する", "challenge は 1 回限りでリプレイを防ぎ、origin の確認がフィッシング耐性を保つ", "UP と UV の違い。パスワードレスなら UV を必須にする", "signCount の複製検知と、同期パスキーで 0 になる事情"]} },
-    { "id": "authenticator", "title": "4. 認証器と CTAP", "explain": {"q": "認証器の種類と CTAP の役割を説明すると？", "points": ["プラットフォーム認証器とローミング認証器の違い", "CTAP はブラウザ / OS と認証器の間のプロトコル", "RP の実装者は直接触らないが、CBOR・COSE を知ると理解しやすい"]} },
-    { "id": "passkeys", "title": "5. パスキー", "explain": {"q": "同期パスキーと端末固定のパスキーの違いとトレードオフを説明すると？", "points": ["同期は端末を失くしても回復でき、使いやすい", "安全性がクラウドアカウントの強さに依存する", "端末固定は鍵が出ず強いが、紛失に弱い", "同期でもフィッシング耐性は保たれ、AAL3 には鍵が出ない認証器が要る"]} },
-    { "id": "hybrid", "title": "6. hybrid (スマホで PC にログイン)", "explain": {"q": "hybrid でスマホのパスキーを使って PC にログインする仕組みを説明すると？", "points": ["QR で鍵交換を始め、BLE で近くにいることを確認する", "トンネルサーバー経由の end-to-end 暗号化された通信路を使う", "秘密鍵は PC に移らず、スマホが署名した結果だけ返る", "同期パスキーとは別の仕組みで、RP は通常の WebAuthn として受け取る"]} },
-    { "id": "practice", "title": "7. 実装と学び方", "explain": {"q": "WebAuthn を実際に学ぶための進め方を説明すると？", "points": ["webauthn.io や DevTools の仮想認証器で動きを観察する", "ライブラリの検証コードを読んで検証手順を確認する", "仕様は通読せず、必要な節を辞書として引く"]} }
-  ],
-  "posts": [
+ "id": "webauthn",
+ "title": "パスキー / WebAuthn",
+ "icon": "🔑",
+ "color": "#00ba7c",
+ "description": "公開鍵によるフィッシング耐性のある認証。仕組み、儀式、サーバー検証、同期とハイブリッド、アテステーション、運用を扱う。",
+ "level": 2,
+ "chapters": [
+  {
+   "id": "background",
+   "title": "1. パスワードの限界とパスキーまで",
+   "explain": {
+    "q": "パスキーはどんな経緯で生まれ、何を解決するのか？",
+    "points": [
+     "パスワードは漏えい、使い回し、フィッシングで破られる",
+     "U2F は第二要素として公開鍵認証を導入し、FIDO2 (CTAP2 と WebAuthn) が単独認証と発見可能な資格情報に広げた",
+     "「パスキー」は文脈で狭くも広くも使われるため、定義を確認する"
+    ]
+   }
+  },
+  {
+   "id": "basics",
+   "title": "2. 公開鍵認証と RP ID",
+   "explain": {
+    "q": "WebAuthn はなぜフィッシングに強いのか？",
+    "points": [
+     "サイトごとに別の鍵ペアを作り、秘密鍵は認証器から出ない",
+     "署名は RP ID のハッシュとオリジンを含むデータにかかるため、偽サイトでは通らない",
+     "RP ID は後から変えにくいので、最初に慎重に決める"
+    ]
+   }
+  },
+  {
+   "id": "ceremony",
+   "title": "3. 登録と認証の儀式",
+   "explain": {
+    "q": "ブラウザ側の登録 (create) と認証 (get) はどう進むか？",
+    "points": [
+     "create で鍵を作り、get で署名を得る。どちらもサーバーのチャレンジを使う",
+     "発見可能な資格情報はユーザーハンドルで識別し、allowCredentials を空にできる",
+     "UP は存在、UV は本人確認で、別物"
+    ]
+   }
+  },
+  {
+   "id": "server",
+   "title": "4. サーバーでの検証",
+   "explain": {
+    "q": "サーバーは何を検証し、何を保存するか？",
+    "points": [
+     "チャレンジは RP が作るランダム値で、検証後に破棄する",
+     "clientDataJSON と authenticatorData の各項目を W3C の手順どおりに確認する",
+     "signCount は警告であり、複製の証明ではない"
+    ]
+   }
+  },
+  {
+   "id": "sync-hybrid",
+   "title": "5. 同期とハイブリッド",
+   "explain": {
+    "q": "同期型パスキーとハイブリッド転送はどう扱うか？",
+    "points": [
+     "BE と BS のフラグで、同期の有無と状態が分かる",
+     "同期型は AAL2 まで。AAL3 の要件を満たさない",
+     "ハイブリッドは QR コードと近接確認で別端末のパスキーを使う"
+    ]
+   }
+  },
+  {
+   "id": "attestation",
+   "title": "6. アテステーションと拡張",
+   "explain": {
+    "q": "アテステーションは何のために使い、どこまで信用できるか？",
+    "points": [
+     "登録時に、認証器の出自を証明する情報をサーバーに渡す仕組み",
+     "既定は none で、一般向けのアプリは求めないことが多い",
+     "拡張は結果を保証しない。RP は返らない場合に備える"
+    ]
+   }
+  },
+  {
+   "id": "ux-recovery",
+   "title": "7. 導入と回復の設計",
+   "explain": {
+    "q": "パスキーを実際に導入するときの設計は？",
+    "points": [
+     "強い認証のあとに登録を促し、複数登録と管理画面を用意する",
+     "紛失に備えた回復手段を設計する。ここが最も狙われやすい",
+     "パスワードを廃止するかは、BS の状態と回復手段を見て決める"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "background-1",
+   "chapter": "background",
+   "status": "draft",
+   "text": "パスワードの弱点は 3 つ。サービス側からの漏えい、使い回しによる連鎖、偽サイトへの入力 (フィッシング)。人間が覚えられる秘密を、人間が見分けられない偽サイトに渡してしまう構造が根本にある。",
+   "thread": [
+    "A Tour of WebAuthn は、パスワードの問題を漏えい、使い回し、フィッシングとして整理する",
+    "ワンタイムコードもフィッシングには弱い。偽サイトが入力されたコードを即座に本物へ転送できる",
+    "解決の方向は、秘密をサイトに渡さず、サイトごとに別の鍵で署名を返すこと"
+   ],
+   "sources": [
     {
-      "id": "basics-1",
-      "chapter": "basics",
-      "quiz": [{"q": "WebAuthn のサーバーが公開鍵だけを持つと、DB 漏洩時に何が違うか。", "a": "公開鍵からはログインできないので、漏れても攻撃に使えない。パスワードのハッシュは漏れると総当たりで元のパスワードを割られ、他サイトでの使い回しにも影響する。", "choices": ["公開鍵ではログインできず、パスワードのハッシュのように総当たりもされない", "公開鍵から秘密鍵を計算でき、結局ログインされる", "公開鍵が漏れるとハッシュと同様に、使い回し先にも影響する", "公開鍵は暗号化されているので、復号されない限りログインされない"]}],
-      "text": "WebAuthn を一言でいうと「パスワードの代わりに公開鍵暗号でログインする、ブラウザの API」。\n\n登録時に端末が鍵ペアを作り、公開鍵だけをサーバーに渡す。ログイン時はサーバーが出した乱数 (チャレンジ) に、端末が秘密鍵で署名して返す。",
-      "thread": [
-        "サーバーが持つのは公開鍵だけ。DB が漏れても、そこからログインはできない。パスワードのハッシュ漏洩とは根本的に違う。",
-        "サイトごとに別の鍵ペアを作るので、使い回しも起きない。"
-      ],
-      "sources": [{ "title": "webauthn.guide", "url": "https://webauthn.guide/" }]
-    },
-    {
-      "id": "basics-2",
-      "chapter": "basics",
-      "quiz": [{"q": "WebAuthn と CTAP は、それぞれどの間のプロトコルか。", "a": "WebAuthn は RP (ブラウザ経由) とクライアントの間、CTAP はブラウザ / OS と認証器の間。RP の開発者が直接触るのは WebAuthn だけで、CTAP はブラウザと OS が処理する。", "choices": ["WebAuthn は RP とブラウザの間、CTAP はブラウザ / OS と認証器の間", "WebAuthn は認証器と OS の間、CTAP は RP とブラウザの間", "どちらも RP とブラウザの間で、用途だけが違う", "WebAuthn はブラウザと認証器の間、CTAP は RP と認証器の間"]}],
-      "text": "登場人物は 3 つ。\n\nRP (Relying Party): ログインさせたい Web サービス (サーバー)\nClient: ブラウザ (と OS)\nAuthenticator (認証器): 鍵を持つもの。スマホ、PC の TPM、セキュリティキーなど",
-      "thread": [
-        "RP とブラウザの間が WebAuthn (W3C)。ブラウザと認証器の間が CTAP (FIDO Alliance)。2 つを合わせて FIDO2 と呼ぶ。",
-        "RP の開発者が直接触るのは WebAuthn の部分だけ。CTAP はブラウザと OS がやってくれる。"
-      ]
-    },
-    {
-      "id": "basics-3",
-      "chapter": "basics",
-      "quiz": [{"q": "U2F の時代にはパスワード入力が必要だったのに、WebAuthn ではなぜ不要にできたのか。", "a": "WebAuthn でキーの中にユーザー情報を持てるようになった (discoverable credential) ため、ユーザー名やパスワードを入力しなくても認証を始められるから。", "choices": ["キーの中にユーザー情報を持て、入力なしで認証を始められるから", "サーバーがパスワードを、キーの中に保存するから", "キーが SMS で、ユーザー名を自動入力するから", "パスワードはブラウザが、勝手に入力してくれるから"]}],
-      "text": "歴史をざっくり:\n\n2014 年頃 FIDO U2F: セキュリティキーを 2 要素目に使う\n2019 年 WebAuthn が W3C 勧告に: パスワードなしでもログインできるように\n2022 年 Apple・Google・Microsoft がパスキー (クラウド同期) に対応すると発表",
-      "thread": [
-        "U2F の時代は「パスワード + キー」。WebAuthn でキーの中にユーザー情報を持てるようになり (discoverable credential)、パスワードを入力しない流れが可能になった。",
-        "最後の壁は「端末を失くしたら終わり」だった。パスキーはクラウド同期でこれを解決した。"
-      ]
-    },
-    {
-      "id": "basics-4",
-      "chapter": "basics",
-      "quiz": [{"q": "login.example.com のページで rpId に example.com を指定すると何ができるか。", "a": "サブドメインをまたいで同じ鍵を使える (親ドメインは rpId にできる)。別ドメイン間では Related Origin Requests を使う。", "choices": ["サブドメインをまたいで同じ鍵を使える", "example.co.jp とも、自動で同じ鍵を使える", "example.com 以外のサブドメインでは、鍵が使えなくなる", "login.example.com でしか、鍵が使えなくなる"]}],
-      "text": "**rpId** は、鍵がどのサイトのものかを決める識別子。基本はドメイン名 (例: `example.com`)。\n\nブラウザは、今のページのオリジンがその rpId に属するときだけ鍵を使わせる。これがフィッシング耐性の土台。",
-      "thread": [
-        "rpId には自分のドメインか、その親のドメインを指定できる。`login.example.com` のページから `example.com` を rpId にすれば、サブドメインをまたいで同じ鍵を使える。",
-        "まったく別のドメイン (`example.co.jp` と `example.com` など) で共有したい場合は、Related Origin Requests という仕組みがある。"
-      ]
-    },
-    {
-      "id": "ceremony-1",
-      "chapter": "ceremony",
-      "quiz": [{"q": "登録と認証で呼ぶ API の組み合わせはどれか。", "a": "登録は `navigator.credentials.create()`、認証は `navigator.credentials.get()`。サーバーがオプションを作る、ブラウザで実行する、結果をサーバーで検証する、の 3 段。", "choices": ["登録は credentials.create()、認証は credentials.get()", "登録は credentials.get()、認証は credentials.create()", "登録も認証も credentials.get() で、引数が違うだけ", "登録は credentials.store()、認証は credentials.get()"]}],
-      "text": "WebAuthn の手続きは「セレモニー」と呼ばれ、2 種類ある。\n\n登録 (Registration): `navigator.credentials.create()`\n認証 (Authentication): `navigator.credentials.get()`\n\nどちらも「サーバーがオプションを作る → ブラウザで実行 → 結果をサーバーで検証」の 3 段。",
-      "thread": [
-        "「セレモニー」と呼ぶのは、プロトコル (機械同士のやりとり) だけでなく、ユーザーの操作も含めた手続きだから。"
-      ]
-    },
-    {
-      "id": "ceremony-2",
-      "chapter": "ceremony",
-      "quiz": [{"q": "登録時の user.id には何を入れるべきか。", "a": "認証器に保存され、あとで認証結果として返ってくる値なので、個人情報が認証器側に残るから。ユーザーを表すランダムなバイト列にする。", "choices": ["ユーザーを表すランダムなバイト列", "ユーザーのメールアドレス", "ユーザーの表示名", "ユーザーのパスワードのハッシュ"]}],
-      "text": "登録の流れ:\n\n1. サーバーがチャレンジ (乱数)、rp、user の情報を作って返す\n2. ブラウザが `create()` を呼び、認証器が鍵ペアを作る\n3. 認証器が公開鍵とクレデンシャル ID を返す (attestation)\n4. サーバーが検証して、公開鍵を保存する",
-      "thread": [
-        "user.id はユーザーを表すランダムなバイト列にする。メールアドレスなど個人情報を入れてはいけない。認証器に保存され、あとで返ってくる値だから。",
-        "excludeCredentials に登録済みのクレデンシャル ID を渡すと、同じ認証器への二重登録を防げる。"
-      ]
-    },
-    {
-      "id": "ceremony-3",
-      "chapter": "ceremony",
-      "quiz": [{"q": "認証時に allowCredentials を空にすると何が起きるか。", "a": "認証器が持つそのサイト用の鍵から、ユーザーに選ばせる。ユーザー名の入力が不要になる。使えるのは、認証器内にユーザー情報まで保存された discoverable credential。", "choices": ["認証器内のそのサイト用の鍵から、ユーザーに選ばせる", "認証が失敗し、必ずエラーになる", "サーバーに保存した全ユーザーの鍵が使われる", "認証器が、鍵を持たない状態で署名する"]}],
-      "text": "認証の流れ:\n\n1. サーバーがチャレンジを作って返す\n2. ブラウザが `get()` を呼び、ユーザーが指紋などで本人確認\n3. 認証器が「チャレンジ + サイトの情報」に署名して返す (assertion)\n4. サーバーが保存済みの公開鍵で署名を検証する",
-      "thread": [
-        "allowCredentials を空にすると、認証器が持っているそのサイト用の鍵の中からユーザーに選ばせる。ユーザー名の入力が要らなくなる。",
-        "このとき使える鍵が discoverable credential (旧称 resident key)。認証器の中にユーザー情報まで保存している鍵のこと。"
-      ]
-    },
-    {
-      "id": "ceremony-4",
-      "chapter": "ceremony",
-      "quiz": [{"q": "Conditional UI を使うために必要な指定はどれか。", "a": "`mediation: 'conditional'` で `get()` を呼び、入力欄に `autocomplete=\"username webauthn\"` を付ける。入力欄をタップした時にパスキーを候補として出すため、ページ表示時に呼んでおいて選ばれるまで待つ。", "choices": ["mediation: 'conditional' の get() と、autocomplete=\"username webauthn\"", "mediation: 'silent' の create() と、autocomplete=\"off\"", "mediation: 'required' の get() と、autocomplete=\"new-password\"", "特別な指定は不要で、HTTPS であれば自動で出る"]}],
-      "text": "**Conditional UI** (条件付きメディエーション) を使うと、ユーザー名の入力欄をタップしたときに、パスワードの自動入力と同じ場所にパスキーが候補として出る。\n\n`mediation: 'conditional'` で `get()` を呼び、入力欄に `autocomplete=\"username webauthn\"` を付ける。",
-      "thread": [
-        "パスワードとパスキーを併用している間の移行期に向いた UI。「パスキーでログイン」ボタンを別に置かなくても、持っている人には自然に候補が出る。",
-        "ページを開いた時点で `get()` を呼んでおき、ユーザーが候補を選ぶまで待つ、という使い方になる。"
-      ]
-    },
-    {
-      "id": "verify-1",
-      "chapter": "verify",
-      "quiz": [{"q": "signature の署名対象に clientDataJSON と authenticatorData の両方が含まれると、何が保証されるか。", "a": "ブラウザが証言するオリジンなどと、認証器が証言する rpId・フラグ・カウンタの両方が改ざんされていないことが、1 つの署名で保証される。", "choices": ["ブラウザが示すオリジンと、認証器が示す rpId やフラグの両方の改ざんを検知できる", "ユーザーが指紋で本人確認したことを、サーバーが確実に知れる", "チャレンジが、毎回新しい値かどうかを保証できる", "署名が、秘密鍵なしで生成できることを保証できる"]}],
-      "text": "サーバーに返ってくるデータは主に 3 つ。\n\n`clientDataJSON`: ブラウザが作る。type、challenge、origin が入る\n`authenticatorData`: 認証器が作る。rpId のハッシュ、フラグ、カウンタ\n`signature`: 上の 2 つに対する署名 (認証時)",
-      "thread": [
-        "署名の対象は `authenticatorData` と `clientDataJSON` の SHA-256 ハッシュをつなげたもの。だから両方とも改ざんできない。",
-        "役割分担がきれいで、ブラウザが「どのオリジンで呼ばれたか」を、認証器が「どの rpId の鍵か、本人確認したか」を証言している。"
-      ]
-    },
-    {
-      "id": "verify-2",
-      "chapter": "verify",
-      "quiz": [{"q": "challenge を 1 回限りにしてサーバーに保存するのは、何を防ぐためか。", "a": "リプレイ攻撃を防ぐため。origin を確認しないと、偽サイトで取られた署名を受け入れてしまい、フィッシング耐性が失われる。", "choices": ["リプレイ攻撃", "署名アルゴリズムの総当たり", "秘密鍵のクラウド上での複製", "ユーザー名の列挙"]}],
-      "text": "認証時にサーバーが確かめること (主なもの):\n\n・type が `webauthn.get` か\n・challenge が自分の出したものと一致し、使い回しでないか\n・origin が自分のサイトか\n・rpIdHash が自分の rpId のハッシュか\n・UP (ユーザーがいた) フラグ、必要なら UV (本人確認した) フラグが立っているか\n・保存済みの公開鍵で署名が正しいか",
-      "thread": [
-        "challenge は 1 回限りにしてサーバー側に保存しておく。これでリプレイ攻撃を防ぐ。",
-        "origin のチェックを忘れると、フィッシング耐性が失われる。自前で実装せず、信頼できるライブラリを使う理由の 1 つ。"
-      ],
-      "sources": [{ "title": "W3C Web Authentication (Level 3)", "url": "https://www.w3.org/TR/webauthn-3/" }]
-    },
-    {
-      "id": "verify-3",
-      "chapter": "verify",
-      "quiz": [{"q": "パスワードなしのログインで、UP だけでなく UV を必須にするのはなぜか。", "a": "UP は「誰かが認証器に触った」ことしか示さず、本人確認 (生体や PIN) を意味しないから。UV で本人確認済みだと確かめる。", "choices": ["UP は誰かが触っただけで、本人確認を意味しないから", "UV は端末が同期されているかを示すから", "UP は端末が盗まれると、常に失敗するから", "UV を使うと、鍵のコピーを防げるから"]}, {"q": "BE / BS のフラグを見ると、RP はどんな対応ができるか。", "a": "同期可能な鍵か端末固定の鍵かが分かるので、例えば同期されていない鍵だけの場合に回復手段の追加を促せる。", "choices": ["同期されていない鍵だけなら、回復手段の追加を促せる", "鍵が複製されたかどうかを、検出できる", "ユーザーが指紋で本人確認したかを判定できる", "署名の有効期限が切れたかを判定できる"]}],
-      "text": "authenticatorData のフラグ (1 バイト) で特に大事なもの:\n\nUP: ユーザーが触った (存在確認)\nUV: 生体や PIN で本人確認した\nBE: このクレデンシャルは同期 (バックアップ) できる種類か\nBS: 今バックアップされているか",
-      "thread": [
-        "UP だけだと「誰かがキーに触った」ことしかわからない。パスワードなしでログインさせるなら UV を必須にするのが普通。",
-        "BE / BS を見ると、同期パスキーか端末固定の鍵かがわかる。「同期されていない鍵だけなら、回復手段を追加するよう促す」といった使い方ができる。"
-      ]
-    },
-    {
-      "id": "verify-4",
-      "chapter": "verify",
-      "quiz": [{"q": "signCount が前回より小さいと、何が疑われるか。", "a": "鍵の複製が疑われる。同期パスキーは複数端末で同じ鍵を使い、常に 0 を返すことが多く、0 のままなら比較しないのが一般的だから。", "choices": ["鍵の複製", "チャレンジの再利用", "origin の不一致", "認証器の機種の変更"]}],
-      "text": "**signCount** は、認証のたびに増えるカウンタ。前回より小さければ、鍵が複製された疑いがある。\n\nただし同期パスキーは複数の端末で同じ鍵を使うので、常に 0 を返すことが多い。0 のままなら比較しない、という扱いが一般的。"
-    },
-    {
-      "id": "verify-5",
-      "chapter": "verify",
-      "quiz": [{"q": "一般向けサービスで attestation を要求しないのが普通なのはなぜか。", "a": "どの機種で作られたかを知る必要が通常なく、同期パスキーはプライバシーの理由などで attestation を返さないことも多いから。企業で「会社支給のキーだけ許可」したい場合に使う。", "choices": ["機種を知る必要が通常なく、同期パスキーは返さないことも多いから", "attestation を要求すると、パスキーが使えなくなるから", "attestation は、フィッシング耐性を弱めるから", "attestation は、サーバーが署名を検証できなくするから"]}],
-      "text": "**Attestation** は「この鍵はどの機種の認証器で作られたか」の証明。登録時に、メーカーの証明書による署名を付けられる。\n\n一般向けサービスでは要求しない (`attestation: 'none'`) のが普通。企業で「会社支給のキーだけ許可」したい場合に使う。",
-      "thread": [
-        "機種の情報は FIDO Metadata Service (MDS) で調べられる。認証器ごとの証明書や認定レベルが公開されている。",
-        "同期パスキーは、プライバシーの理由などで attestation を返さないことが多い。"
-      ]
-    },
-    {
-      "id": "authenticator-1",
-      "chapter": "authenticator",
-      "quiz": [{"q": "プラットフォーム認証器とローミング認証器の違いはどれか。", "a": "プラットフォーム認証器は端末に内蔵 (Touch ID、Windows Hello など)、ローミング認証器は持ち運ぶもの (YubiKey、別のスマホなど)。", "choices": ["前者は端末内蔵 (Windows Hello など)、後者は持ち運ぶ (YubiKey など)", "前者は持ち運ぶ (YubiKey など)、後者は端末内蔵 (Touch ID など)", "前者はクラウドに鍵を置き、後者は端末に鍵を置く", "前者は PIN のみ、後者は生体認証のみに対応する"]}],
-      "text": "認証器は 2 種類に分けられる。\n\nプラットフォーム認証器: 端末に内蔵 (Touch ID、Windows Hello、Android の画面ロック)\nローミング認証器: 持ち運ぶ (YubiKey などのセキュリティキー、別のスマホ)",
-      "thread": [
-        "ローミング認証器との通信手段 (トランスポート) は usb、nfc、ble、hybrid など。hybrid は「スマホを PC の認証器として使う」ためのもので、6 章で扱う。"
-      ]
-    },
-    {
-      "id": "authenticator-2",
-      "chapter": "authenticator",
-      "quiz": [{"q": "CTAP1 と CTAP2 の違いはどれか。", "a": "CTAP1 は U2F 時代のもので、CTAP2 で discoverable credential や PIN、本人確認が加わった。CBOR と COSE を知っていると、authenticatorData や公開鍵の形式を理解しやすい。", "choices": ["CTAP1 は U2F 時代で、CTAP2 で discoverable credential や PIN が加わった", "CTAP1 は RP が直接扱い、CTAP2 はブラウザが扱う", "CTAP1 は USB 専用、CTAP2 は Bluetooth 専用", "CTAP2 は U2F 時代のもので、CTAP1 が新しい"]}],
-      "text": "**CTAP** (Client to Authenticator Protocol) は、ブラウザ・OS と認証器の間のプロトコル。FIDO Alliance が定めている。\n\nメッセージは CBOR (バイナリ版 JSON のような形式) で、公開鍵は COSE という形式で表す。",
-      "thread": [
-        "CTAP1 = U2F 時代のもの。CTAP2 で discoverable credential や PIN、本人確認などが入った。",
-        "RP の実装者が CTAP を直接書くことはないが、authenticatorData や公開鍵の形式を理解するには CBOR と COSE を知っていると楽。"
-      ],
-      "sources": [{ "title": "FIDO Alliance Specifications", "url": "https://fidoalliance.org/specifications/" }]
-    },
-    {
-      "id": "passkeys-1",
-      "chapter": "passkeys",
-      "quiz": [{"q": "同期パスキーと端末固定のパスキーの違いはどれか。", "a": "同期パスキーは端末を失くしても回復できるが、鍵がクラウドを介して複数端末に存在する。端末固定は鍵が出ないのでコピーできず強いが、紛失には弱い。", "choices": ["同期は紛失しても回復できるが鍵が複数端末にあり、固定は鍵が出ず強いが紛失に弱い", "同期は鍵が出ないので強く、固定は紛失しても回復できる", "両者に違いはなく、呼び方が違うだけ", "同期はフィッシングに弱く、固定はフィッシングに強い"]}],
-      "text": "「パスキー」は、discoverable な FIDO クレデンシャルの呼び名。技術的には WebAuthn の鍵そのもの。\n\n普及を後押ししたのは、iCloud キーチェーンや Google パスワードマネージャーが鍵を端末間で同期するようになったこと。",
-      "thread": [
-        "同期パスキー: 秘密鍵が暗号化されてクラウドに保存され、同じアカウントの端末で使える。端末を失くしても回復できる。",
-        "端末固定のパスキー: セキュリティキーなどの中から鍵が出ない。紛失には弱いが、鍵のコピーができない分だけ強い。",
-        "1Password や Bitwarden などのパスワードマネージャーもパスキーを保存・同期できる。"
-      ],
-      "sources": [{ "title": "passkeys.dev", "url": "https://passkeys.dev/" }]
-    },
-    {
-      "id": "passkeys-2",
-      "chapter": "passkeys",
-      "quiz": [{"q": "同期パスキーで失ったものはどれか。", "a": "得たのは端末を失くしても困らない使いやすさ、失ったのは鍵が 1 端末に閉じないこと (安全性が Apple ID など クラウドアカウントの強さに依存)。それでもフィッシング耐性が保たれるため。", "choices": ["鍵が 1 端末に閉じず、安全性がクラウドアカウントに依存すること", "フィッシング耐性", "端末を失くしたときの回復手段", "パスワードなしでログインできる便利さ"]}, {"q": "同期パスキーが NIST のどの AAL まで使えるか。", "a": "AAL2 まで。AAL3 には鍵が出ない認証器が必要。", "choices": ["AAL2 まで。AAL3 には鍵が出ない認証器が必要", "AAL3 まで。どの認証器でも使える", "AAL1 まで。AAL2 以上は使えない", "AAL3 のみ。AAL2 では使えない"]}],
-      "text": "同期パスキーのトレードオフ:\n\n得たもの: 端末を失くしても困らない。普通の人が使える\n失ったもの: 鍵が 1 つの端末に閉じない。安全性がクラウドアカウント (Apple ID など) の強さに依存する",
-      "thread": [
-        "それでもフィッシング耐性は保たれるので、パスワード + SMS よりはるかに強い。",
-        "NIST は同期パスキーを AAL2 で使えると整理している。AAL3 には鍵が出ない認証器が必要。"
-      ]
-    },
-    {
-      "id": "passkeys-3",
-      "chapter": "passkeys",
-      "quiz": [{"q": "CXP / CXF は何のために作られたか。なくなると何が起きる懸念があったか。", "a": "パスキーを別のパスワードマネージャーへ移すため。これまで Apple から Google へ移せないなど、囲い込みへの懸念があった。", "choices": ["パスキーを別のパスワードマネージャーへ移すため", "パスキーのフィッシング耐性を、さらに高めるため", "同期パスキーを、端末固定にするため", "パスワードと、パスキーを同時に使うため"]}],
-      "text": "パスキーを別のパスワードマネージャーに移す仕組みとして、FIDO Alliance が CXP / CXF (Credential Exchange Protocol / Format) を策定している。\n\nこれまでは「Apple のパスキーを Google に移す」ことができず、囲い込みへの懸念があった。",
-      "thread": [
-        "まだ新しい仕組みなので、対応状況は最新情報を確認してほしい。"
-      ]
-    },
-    {
-      "id": "hybrid-1",
-      "chapter": "hybrid",
-      "quiz": [{"q": "hybrid でスマホのパスキーを PC で使うとき、秘密鍵はどうなるか。", "a": "移らない。スマホがその場で署名して結果だけ PC に返す。クラウドで鍵を共有する同期パスキーとは別の仕組みで、自分のアカウントでログインしていない PC でも使える。", "choices": ["PC には移らず、スマホが署名して結果だけを返す", "PC に一時的にコピーされる", "クラウドで同期され、PC からも使える", "QR コードに埋め込まれて PC に渡される"]}],
-      "text": "**hybrid トランスポート** (旧称 caBLE) は、スマホのパスキーで PC のブラウザにログインする仕組み。Cross-Device Authentication とも呼ぶ。\n\nPC に QR コードが出て、スマホで読み取ると、スマホが PC 用のセキュリティキーとして働く。",
-      "thread": [
-        "秘密鍵がスマホから PC に移るわけではない。スマホがその場で署名して、結果だけを PC に返す。",
-        "同期パスキー (クラウドで鍵を共有) とはまったく別の仕組み。会社の PC のように、自分のアカウントでログインしていない端末でも使える。"
-      ]
-    },
-    {
-      "id": "hybrid-2",
-      "chapter": "hybrid",
-      "quiz": [{"q": "hybrid で BLE を使う目的はどれか。", "a": "データ送信ではなく、物理的に近くにいることの確認のため。QR を遠隔に転送させて離れた場所から承認させる攻撃を防ぐ。PC 側で Bluetooth が使えないと失敗する。", "choices": ["物理的に近くにいることの確認", "署名データを、PC へ送ること", "スマホの充電状態を、PC に伝えること", "QR コードの代わりに、鍵を送ること"]}, {"q": "hybrid のトンネルサーバーは通信の中身を読めるか。", "a": "読めない。中継するだけで、中身は end-to-end で暗号化されている。", "choices": ["読めない。end-to-end で暗号化されているから", "読める。運営する会社が復号するから", "読める。ただし署名には使えない", "読める。ただし PC 側でしか復号されない"]}],
-      "text": "hybrid の流れ:\n\n1. PC が QR を出す。中身は鍵交換用の公開鍵など\n2. スマホが QR を読み、BLE で近くにいることを確かめる\n3. Google や Apple が運営するトンネルサーバーを通して、暗号化された通信路を張る\n4. CTAP のやりとりをその通信路で行い、署名を返す",
-      "thread": [
-        "BLE はデータを送るためではなく、物理的に近くにいることを示すために使う。QR の画像を遠隔で転送させて、離れた場所から承認させる攻撃を防ぐ。",
-        "トンネルサーバーは中継するだけで、end-to-end で暗号化された中身は読めない。",
-        "だから PC 側で Bluetooth が使えないと失敗する。現場でよくあるつまずきどころ。"
-      ]
-    },
-    {
-      "id": "hybrid-3",
-      "chapter": "hybrid",
-      "quiz": [{"q": "hybrid で端末をリンクしたあと、ユーザーの操作はどう変わるか。", "a": "不要で、普通の WebAuthn として届く。次からは QR を読まなくても、PC の候補にスマホが出て通知から承認できる。", "choices": ["QR を読まなくても、候補にスマホが出て通知から承認できる", "毎回、QR を読んだ上でパスワードも要る", "PC に秘密鍵が移るので、スマホは不要になる", "RP 側で追加の実装をしないと、使えなくなる"]}],
-      "text": "hybrid は一度使うと、端末同士を「リンク」できることがある。次からは QR を読まなくても、PC の候補一覧にスマホが出てきて、通知から承認できる (Chrome と Android など)。\n\nRP 側は何もしなくてよい。普通の WebAuthn として届く。",
-      "thread": [
-        "動きを観察したいときは、Chrome で `chrome://device-log` を開いてから QR でログインすると、BLE やトンネルのログが見える。"
-      ]
-    },
-    {
-      "id": "practice-1",
-      "chapter": "practice",
-      "text": "手を動かすなら:\n\nwebauthn.io: オプションを変えて登録・認証を試し、やりとりされる JSON を見る\nChrome DevTools の WebAuthn パネル: 仮想の認証器でテストする\n自分で RP を作る: Go なら go-webauthn/webauthn",
-      "thread": [
-        "ライブラリの検証コードを読むと、3 章の検証手順が具体的にどう書かれているかがわかる。仕様を読むより早い。"
-      ],
-      "sources": [
-        { "title": "webauthn.io", "url": "https://webauthn.io/" },
-        { "title": "go-webauthn/webauthn", "url": "https://github.com/go-webauthn/webauthn" }
-      ]
-    },
-    {
-      "id": "practice-2",
-      "chapter": "practice",
-      "text": "腰を据えて 1 冊読むなら、Adam Langley の \"A Tour of WebAuthn\"。\n\nChrome の WebAuthn 実装に関わった人が、API から CTAP、hybrid までを「なぜこう設計したか」とともに説明している。",
-      "sources": [{ "title": "A Tour of WebAuthn (imperialviolet.org)", "url": "https://www.imperialviolet.org/tourofwebauthn/tourofwebauthn.html" }]
-    },
-    {
-      "id": "practice-3",
-      "chapter": "practice",
-      "text": "仕様書は通読するより辞書として引く。\n\nW3C WebAuthn: 「Registering a New Credential」「Verifying an Authentication Assertion」の節が実務の中心\nFIDO CTAP: 認証器との通信。hybrid の詳細はここ",
-      "sources": [
-        { "title": "W3C Web Authentication (Level 3)", "url": "https://www.w3.org/TR/webauthn-3/" },
-        { "title": "FIDO Alliance Specifications", "url": "https://fidoalliance.org/specifications/" }
-      ]
+     "title": "A Tour of WebAuthn: Introduction",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html",
+     "note": "パスワードの失敗の整理"
     }
-  ]
+   ],
+   "quiz": [
+    {
+     "q": "パスワード認証のフィッシングに弱い根本的な理由は？",
+     "a": "偽サイトに入力した時点で秘密が渡る。公開鍵方式はサイトを検証した上で署名する。",
+     "choices": [
+      "秘密そのものを相手に渡し、相手の正当性を確かめられない",
+      "文字数が少ないから",
+      "ハッシュ化できないから",
+      "暗号化が禁止されているから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "background-2",
+   "chapter": "background",
+   "status": "draft",
+   "text": "U2F は第二要素として登場した。セキュリティキーはサイトごとに鍵ペアを作り、資格情報 ID と公開鍵を返す。ログイン時はその ID を受け取って署名する。保存場所を持たない非発見可能な資格情報で、CTAP1 の命令は登録と署名の 2 つだけ。",
+   "thread": [
+    "セキュリティキーが RP ID を確認するため、別のサイトには署名しない",
+    "ボタンを押す動作でユーザーの存在 (UP) を確認する",
+    "パスワードの後の第二要素としての利用が前提で、ユーザー名を覚えている必要があった"
+   ],
+   "sources": [
+    {
+     "title": "A Tour of WebAuthn: Universal Second Factor",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#universal-second-factor",
+     "note": "U2F の仕組み"
+    },
+    {
+     "title": "A Tour of WebAuthn: CTAP1",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#ctap1",
+     "note": "2 つの命令"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "U2F の資格情報の特徴は？",
+     "a": "発見可能な資格情報は、後の FIDO2 で加わった。",
+     "choices": [
+      "非発見可能で、サイトが ID を渡して署名させる",
+      "端末内にユーザー名の一覧がある",
+      "パスワードなしで単独認証できる",
+      "クラウドに同期される"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "background-3",
+   "chapter": "background",
+   "status": "draft",
+   "text": "FIDO2 は、CTAP2 (認証器とクライアントの通信) と WebAuthn (ブラウザの API) の組み合わせ。発見可能な資格情報 (discoverable credential) により、認証器が RP ID とユーザー ID の組を保存し、ユーザー名の入力なしでログインできる。",
+   "thread": [
+    "ユーザー検証 (UV) で、PIN や生体で本人を確認する。これで単独で多要素になれる",
+    "発見可能な資格情報は、認証器の中の「RP ID とユーザー ID の表」と考えられる",
+    "プラットフォーム認証器 (端末内蔵) とローミング認証器 (セキュリティキー) の両方がある"
+   ],
+   "sources": [
+    {
+     "title": "A Tour of WebAuthn: FIDO2 and Passkeys",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#fido2-and-passkeys",
+     "note": "FIDO2 の構成"
+    },
+    {
+     "title": "A Tour of WebAuthn: The model of discoverable credentials",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#the-model-of-discoverable-credentials",
+     "note": "発見可能な資格情報"
+    },
+    {
+     "title": "A Tour of WebAuthn: User Verification",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#user-verification",
+     "note": "UV"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "発見可能な資格情報で可能になることは？",
+     "a": "認証器が RP ID とユーザー ID を保存するため。",
+     "choices": [
+      "ユーザー名なしで認証器からアカウントを選べる",
+      "サーバーが秘密鍵を保管する",
+      "ネットワークなしの署名の偽造",
+      "パスワードの自動入力"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "background-4",
+   "chapter": "background",
+   "status": "draft",
+   "text": "WebAuthn は、Level 1 が 2019-03-04、Level 2 が 2021-04-08 に W3C 勧告になった。Level 3 は 2026-08-25 に勧告になっている。",
+   "thread": [
+    "「パスキー」の定義が資料で異なる。A Tour of WebAuthn は「同期される発見可能な WebAuthn 資格情報」とし、Apple が広めた語だと説明する",
+    "passkeys.dev と W3C は、より広く発見可能な資格情報を指す。同期型とデバイス固定型の 2 種類がある",
+    "実装では、どの意味で使っているかをそろえる"
+   ],
+   "sources": [
+    {
+     "title": "W3C Web Authentication Level 3",
+     "url": "https://www.w3.org/TR/webauthn-3/",
+     "note": "勧告の履歴"
+    },
+    {
+     "title": "passkeys.dev Terms",
+     "url": "https://passkeys.dev/docs/reference/terms/",
+     "note": "パスキーの定義"
+    },
+    {
+     "title": "A Tour of WebAuthn: Passkeys",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#passkeys",
+     "note": "狭い定義"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "passkeys.dev でのパスキーの意味は？",
+     "a": "A Tour of WebAuthn はより狭く定義する。資料ごとの違いに注意する。",
+     "choices": [
+      "発見可能な資格情報で、同期型とデバイス固定型がある",
+      "同期される資格情報だけ",
+      "第二要素のセキュリティキーだけ",
+      "パスワードマネージャーの別名"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "basics-1",
+   "chapter": "basics",
+   "status": "draft",
+   "text": "登録時に認証器が鍵ペアを作り、公開鍵だけをサーバーに渡す。ログイン時はサーバーのチャレンジに秘密鍵で署名する。サーバーは保存済みの公開鍵で検証する。パスワードのように共有秘密がサーバーに残らない。",
+   "thread": [
+    "サーバーが漏えいしても、公開鍵からは認証できない",
+    "鍵ペアは RP (サイト) ごとに別。サイト間でユーザーを追跡できない",
+    "署名の対象は authenticatorData と clientDataJSON のハッシュ"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 7.2 Verifying an Authentication Assertion",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion",
+     "note": "署名の対象と検証"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "サーバーが保存する認証用のデータは？",
+     "a": "秘密鍵は認証器から出ない。",
+     "choices": [
+      "公開鍵 (と資格情報 ID など)",
+      "秘密鍵",
+      "ユーザーの生体情報",
+      "パスワードのハッシュ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "basics-2",
+   "chapter": "basics",
+   "status": "draft",
+   "text": "RP ID はサイトの識別子で、既定ではオリジンの有効ドメイン。そのドメイン自身か、登録可能なドメインのサフィックスに設定できる。認証データの先頭 32 バイトは RP ID の SHA-256 ハッシュ (rpIdHash) で、サーバーが一致を確認する。",
+   "thread": [
+    "認証器は、呼び出し元のオリジンが RP ID の範囲内でなければ操作を拒否する",
+    "U2F ではセキュリティキーが RP ID を確認していた",
+    "偽サイトは別のドメインなので、本物の RP ID を主張できない"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 6.1 Authenticator Data",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data",
+     "note": "rpIdHash"
+    },
+    {
+     "title": "A Tour of WebAuthn: Relying Party IDs",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#relying-party-ids",
+     "note": "RP ID の説明"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "認証データの rpIdHash は何のハッシュ？",
+     "a": "サーバーが自分の RP ID と一致するかを確認する。",
+     "choices": [
+      "RP ID の SHA-256",
+      "オリジン全体の MD5",
+      "ユーザー名の SHA-1",
+      "チャレンジの SHA-256"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "basics-3",
+   "chapter": "basics",
+   "status": "draft",
+   "text": "サーバーは clientDataJSON の origin も検証する。W3C は、RP がオリジンを検証しなければならない (MUST) とし、これは追加の防御層だと位置づける。",
+   "thread": [
+    "RP ID の確認は認証器、オリジンの確認はサーバーが行う。二重の確認になる",
+    "検証が漏れると、正規の RP ID の範囲内の別オリジンから署名を使われる余地が残る",
+    "値は許可リストで固定し、リクエストの Host ヘッダーなどから組み立てない"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 13.4.9 Validating the origin of a credential",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-validating-origin",
+     "note": "オリジン検証"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "W3C が RP に求めているオリジンの扱いは？",
+     "a": "追加の防御層として必須とされる。",
+     "choices": [
+      "期待するオリジンを検証する (MUST)",
+      "検証は任意",
+      "認証器が検証するので不要",
+      "リクエストの値をそのまま信頼する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "basics-4",
+   "chapter": "basics",
+   "status": "draft",
+   "text": "RP ID は後から変えにくい。A Tour of WebAuthn は、RP ID に後からラベルを足せない点と、広い RP ID (親ドメイン) にすると兄弟サブドメイン (usercontent など) の影響を受ける点を指摘する。",
+   "thread": [
+    "複数のドメインで使う場合は、Related Origin Requests を使う。`/.well-known/webauthn` に origins の配列を置く",
+    "クライアントは、登録可能なドメインのラベルで少なくとも 5 つに対応する",
+    "最初に使う範囲を決めておく"
+   ],
+   "sources": [
+    {
+     "title": "A Tour of WebAuthn: Relying Party IDs",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#relying-party-ids",
+     "note": "RP ID の選び方"
+    },
+    {
+     "title": "W3C WebAuthn L3 5.11 Related Origin Requests",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-related-origins",
+     "note": "関連オリジン"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "複数ドメインで同じ資格情報を使いたいときの仕組みは？",
+     "a": "JSON の origins 配列でドメインを列挙する。",
+     "choices": [
+      "`/.well-known/webauthn` による関連オリジン",
+      "RP ID に任意のドメインを書く",
+      "Cookie の共有",
+      "CORS の許可"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ceremony-1",
+   "chapter": "ceremony",
+   "status": "draft",
+   "text": "登録は navigator.credentials.create、認証は navigator.credentials.get。どちらもサーバーが作ったチャレンジを渡し、認証器が署名や鍵ペアを返す。サーバーは結果を検証して保存または認証する。",
+   "thread": [
+    "登録では pubKeyCredParams で対応するアルゴリズムを示す",
+    "認証では allowCredentials で候補の資格情報 ID を絞れる",
+    "結果の clientDataJSON と authenticatorData をサーバーで検証する"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 7.1 Registering a New Credential",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential",
+     "note": "登録の検証手順"
+    },
+    {
+     "title": "W3C WebAuthn L3 7.2 Verifying an Authentication Assertion",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion",
+     "note": "認証の検証手順"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "認証 (サインイン) で使う API は？",
+     "a": "create は登録、get は認証。",
+     "choices": [
+      "navigator.credentials.get",
+      "navigator.credentials.create",
+      "navigator.credentials.store",
+      "navigator.credentials.delete"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ceremony-2",
+   "chapter": "ceremony",
+   "status": "draft",
+   "text": "発見可能な資格情報では、allowCredentials を空にして認証できる。認証器が RP ID に紐づく資格情報から選び、ユーザーハンドルを返す。ユーザーハンドルは 64 バイト以内で、個人情報を含めてはならない。",
+   "thread": [
+    "(RP ID、ユーザーハンドル) の組につき、発見可能な資格情報は 1 つまで",
+    "資格情報 ID は 1023 バイト以内",
+    "ユーザーハンドルにはメールアドレスではなく、ランダムな内部 ID を使う"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 Discoverable Credential",
+     "url": "https://www.w3.org/TR/webauthn-3/#discoverable-credential",
+     "note": "発見可能な資格情報"
+    },
+    {
+     "title": "W3C WebAuthn L3 6.1 Authenticator Data",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data",
+     "note": "データ構造"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ユーザーハンドルに入れてよいのは？",
+     "a": "認証器内に保存され、個人情報を含めないことが求められる。",
+     "choices": [
+      "個人情報を含まないランダムな ID",
+      "メールアドレス",
+      "氏名",
+      "パスワード"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ceremony-3",
+   "chapter": "ceremony",
+   "status": "draft",
+   "text": "認証データのフラグには UP (ユーザーの存在、ビット 0) と UV (ユーザー検証、ビット 2) がある。UP はボタンを押すなどの存在確認、UV は PIN や生体による本人確認。サーバーは UP を要求し、UV はリクエストで required にした場合だけ必須とする。",
+   "thread": [
+    "userVerification の既定値は preferred。UV を要求したければ required を指定する",
+    "検証で UV を無条件に要求すると、未対応の認証器が使えなくなる",
+    "条件付き仲介 (conditional mediation) では UP が不要な場合がある"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 6.1 Authenticator Data",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data",
+     "note": "フラグ"
+    },
+    {
+     "title": "W3C WebAuthn L3 7.2 Verifying an Authentication Assertion",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion",
+     "note": "UP と UV の検証"
+    },
+    {
+     "title": "A Tour of WebAuthn: User Presence",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#user-presence",
+     "note": "UP"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "UV を必須として検証するのはどのとき？",
+     "a": "要求していないのに必須にすると、利用できない認証器が出る。",
+     "choices": [
+      "リクエストで userVerification を required にしたとき",
+      "常に",
+      "使わない",
+      "初回登録のときだけ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ceremony-4",
+   "chapter": "ceremony",
+   "status": "draft",
+   "text": "条件付き UI (conditional mediation) は、ユーザー名の入力欄の自動補完にパスキーを出す仕組み。`mediation: \"conditional\"` と `autocomplete=\"username webauthn\"` を使い、isConditionalMediationAvailable で対応を確認する。",
+   "thread": [
+    "チャレンジは新鮮でなければならないが、ページ表示時に先に取得しておく必要がある",
+    "同時に有効な WebAuthn リクエストは 1 つだけ。モーダルな要求の前に条件付きの要求を中止する",
+    "対応していなければ、通常のボタンにフォールバックする"
+   ],
+   "sources": [
+    {
+     "title": "A Tour of WebAuthn: Conditional UI",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#conditional-ui",
+     "note": "仕組み"
+    },
+    {
+     "title": "A Tour of WebAuthn: The challenge of challenges",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#the-challenge-of-challenges",
+     "note": "チャレンジの扱い"
+    },
+    {
+     "title": "passkeys.dev Terms",
+     "url": "https://passkeys.dev/docs/reference/terms/",
+     "note": "条件付き仲介"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "条件付き UI で注意するのは？",
+     "a": "先に出した条件付きの要求を AbortController で中止する。",
+     "choices": [
+      "同時に有効なリクエストは 1 つで、モーダルの前に中止する",
+      "複数のリクエストを並列に出せる",
+      "チャレンジは使い回してよい",
+      "ユーザー名の入力は禁止"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ceremony-5",
+   "chapter": "ceremony",
+   "status": "draft",
+   "text": "登録時の excludeCredentials に既存の資格情報 ID を渡すと、同じ認証器への二重登録を防げる。すでに登録済みの認証器では InvalidStateError になる。ユーザーが取り消した場合は NotAllowedError で、区別して扱う。",
+   "thread": [
+    "InvalidStateError は「すでにある」ことをユーザーに伝える機会",
+    "NotAllowedError は取消や時間切れを含み、原因を断定するメッセージは避ける",
+    "1 アカウントに複数のパスキーを登録できるようにする"
+   ],
+   "sources": [
+    {
+     "title": "A Tour of WebAuthn: The server side",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#the-server-side",
+     "note": "excludeCredentials とエラー"
+    },
+    {
+     "title": "W3C WebAuthn L3 7.1 Registering a New Credential",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential",
+     "note": "登録時の検証"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "同じ認証器の二重登録を防ぐために登録時に渡すのは？",
+     "a": "既存の資格情報 ID を列挙する。",
+     "choices": [
+      "excludeCredentials",
+      "allowCredentials",
+      "rpId",
+      "attestation"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "server-1",
+   "chapter": "server",
+   "status": "draft",
+   "text": "チャレンジは RP が信頼できる環境で作るランダム値で、16 バイト以上が推奨 (SHOULD)。リプレイを防ぐため、1 回限りにして検証後に破棄する。",
+   "thread": [
+    "セッションに紐づけて保存し、期限を付ける",
+    "条件付き UI では、ページ表示時に先に発行する必要がある",
+    "固定値や予測可能な値は使わない"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 13.4.3 Cryptographic Challenges",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-cryptographic-challenges",
+     "note": "要件"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "チャレンジの要件として正しいものは？",
+     "a": "1 回限りにしてリプレイを防ぐ。",
+     "choices": [
+      "RP が作るランダム値で、16 バイト以上が推奨",
+      "クライアントが決めてよい",
+      "固定値でよい",
+      "8 バイト以上が必須"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "server-2",
+   "chapter": "server",
+   "status": "draft",
+   "text": "認証の検証では、clientDataJSON の type が webauthn.get、challenge と origin が期待値と一致、authenticatorData の rpIdHash が RP ID の SHA-256 と一致することを確認する。登録の場合の type は webauthn.create。",
+   "thread": [
+    "UP は必須。UV は required にした場合に必須",
+    "バックアップ適格性 (BE) は登録時から変わってはならない",
+    "検証を満たさなければ失敗として扱い、詳細な理由は返さない"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 7.2 Verifying an Authentication Assertion",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion",
+     "note": "認証の検証手順"
+    },
+    {
+     "title": "W3C WebAuthn L3 7.1 Registering a New Credential",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential",
+     "note": "登録の検証手順"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "認証の clientDataJSON で確認する type は？",
+     "a": "登録は webauthn.create。",
+     "choices": [
+      "webauthn.get",
+      "webauthn.create",
+      "webauthn.sign",
+      "確認しない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "server-3",
+   "chapter": "server",
+   "status": "draft",
+   "text": "署名は authenticatorData と clientDataJSON の SHA-256 を連結したデータにかかる。サーバーは保存済みの公開鍵で検証する。資格情報 ID から資格情報を引き、ユーザーハンドルが一致するかも確認する。",
+   "thread": [
+    "資格情報はユーザーのものか (allowCredentials を使った場合)",
+    "発見可能な資格情報では、userHandle から対応するユーザーを探す",
+    "見つからない資格情報には signalUnknownCredential でクライアントに通知できる"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 7.2 Verifying an Authentication Assertion",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion",
+     "note": "署名の検証"
+    },
+    {
+     "title": "W3C WebAuthn L3 Signal Unknown Credential",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-signalUnknownCredential",
+     "note": "不明な資格情報の通知"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "署名の対象は？",
+     "a": "どちらの要素も改ざんすると署名が通らない。",
+     "choices": [
+      "authData と clientDataJSON のハッシュの連結",
+      "チャレンジのみ",
+      "ユーザー名",
+      "公開鍵"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "server-4",
+   "chapter": "server",
+   "status": "draft",
+   "text": "signCount は認証のたびに増える値。W3C は、保存値と新しい値のどちらかが 0 以外で、新しい値が保存値以下なら、複製の可能性を示すシグナルとして扱う。ただし証明ではない。",
+   "thread": [
+    "同期型パスキーは signCount が常に 0 のことが多い",
+    "検知したら、拒否するか、追加確認や警告にするかを RP が決める",
+    "検証後は signCount と BS (バックアップ状態) を更新する"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 6.1.1 Signature Counter",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-sign-counter",
+     "note": "扱い方"
+    },
+    {
+     "title": "W3C WebAuthn L3 7.2 Verifying an Authentication Assertion",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion",
+     "note": "更新手順"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "signCount が増えなかったときの扱いは？",
+     "a": "どちらかが 0 以外の場合のみ判断材料になる。",
+     "choices": [
+      "複製の可能性を示すシグナルとして扱う",
+      "必ず攻撃と断定する",
+      "常に無視する",
+      "公開鍵を破棄する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "server-5",
+   "chapter": "server",
+   "status": "draft",
+   "text": "保存する資格情報レコードは、type、id、公開鍵、signCount、uvInitialized、transports、backupEligible、backupState。1 ユーザーに複数の行を持てる設計にする。",
+   "thread": [
+    "登録時は ID が 1023 バイト以内で、まだ登録されていないことを確認する",
+    "BE が 0 のとき BS は 1 にならない",
+    "transports を保存しておくと、認証時のヒントに使える"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 7.1 Registering a New Credential",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential",
+     "note": "保存項目"
+    },
+    {
+     "title": "A Tour of WebAuthn: The server side",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#the-server-side",
+     "note": "テーブル設計"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "資格情報のテーブル設計として適切なのは？",
+     "a": "複数のパスキーを管理できるようにする。",
+     "choices": [
+      "1 パスキー 1 行で、1 アカウントに複数",
+      "1 アカウント 1 行",
+      "秘密鍵を保存する",
+      "ユーザー名だけ保存する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sync-hybrid-1",
+   "chapter": "sync-hybrid",
+   "status": "draft",
+   "text": "認証データの BE (ビット 3) はバックアップ可能か、BS (ビット 4) はバックアップ済みかを示す。0/0 は単一端末、1/0 は複数端末対応でバックアップなし、1/1 はバックアップ済み。0/1 は許されない。",
+   "thread": [
+    "単一端末の資格情報は端末紛失に弱いため、追加の認証器や回復手段を用意する (SHOULD)",
+    "BS が 0 から 1 に変わったら、パスワードの削除を促してもよい (MAY)",
+    "BE は変わってはならず、サーバーは検証する"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 6.1.3 Credential Backup State",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-credential-backup",
+     "note": "BE と BS"
+    },
+    {
+     "title": "W3C WebAuthn L3 6.1 Authenticator Data",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data",
+     "note": "フラグのビット"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "BE=1、BS=1 の意味は？",
+     "a": "0/1 が許されない組み合わせ。",
+     "choices": [
+      "複数端末対応で、バックアップ済み",
+      "単一端末",
+      "許されない組み合わせ",
+      "複数端末対応だがバックアップなし"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sync-hybrid-2",
+   "chapter": "sync-hybrid",
+   "status": "draft",
+   "text": "NIST SP 800-63B-4 付録 B は、同期型認証器を AAL2 では認めるが、AAL3 の非エクスポート要件に反するため AAL3 では使えないとする。検証側は UV を確認する (SHALL)。",
+   "thread": [
+    "一般向けのアプリでは、BS を受け入れの条件にしない",
+    "リスクは、共有、同期基盤の侵害、クラウドアカウントの回復の弱さ、失効の難しさ",
+    "対策は、複数の認証器の紐づけと、回復時のユーザー通知"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Appendix B Syncable Authenticators",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/syncable/#appB",
+     "note": "条件とリスク"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "同期型パスキーが満たせない NIST の保証レベルは？",
+     "a": "同期でエクスポートされるため、非エクスポート要件に反する。",
+     "choices": [
+      "AAL3",
+      "AAL1",
+      "AAL2",
+      "すべて満たす"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sync-hybrid-3",
+   "chapter": "sync-hybrid",
+   "status": "draft",
+   "text": "ハイブリッド転送 (cross-device authentication) は、PC の画面の QR コードをスマホで読み、BLE の広告で近接を確認し、トンネルサービス経由で通信する。スマホのパスキーで PC にログインできる。",
+   "thread": [
+    "近接確認がなければ、QR コードを使うログインはフィッシングされうる",
+    "残る脅威は、近くにいる BLE の受信者",
+    "2 回目以降は QR コードを省略できる場合がある"
+   ],
+   "sources": [
+    {
+     "title": "A Tour of WebAuthn: Hybrid transport",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#hybrid-transport",
+     "note": "仕組みと脅威"
+    },
+    {
+     "title": "passkeys.dev Terms",
+     "url": "https://passkeys.dev/docs/reference/terms/",
+     "note": "CDA"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ハイブリッド転送で近接確認に使うのは？",
+     "a": "近接が確認できないと、QR によるフィッシングを防げない。",
+     "choices": [
+      "BLE の広告",
+      "NFC のみ",
+      "GPS",
+      "IP アドレス"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sync-hybrid-4",
+   "chapter": "sync-hybrid",
+   "status": "draft",
+   "text": "CTAP 2.2 の 11.5 でハイブリッド転送が定義される。QR コードは `FIDO:/` で始まる URI で、CBOR のマップに P-256 の公開鍵、16 バイトの秘密、フローのヒントが入る。",
+   "thread": [
+    "CTAP 2.2 は 2025-07-14 に Proposed Standard になった",
+    "ヒントは ga (認証)、mc (登録)、dcp、dci",
+    "利用者は仕様を直接扱う必要はなく、ブラウザと OS が実装する"
+   ],
+   "sources": [
+    {
+     "title": "FIDO CTAP 2.2",
+     "url": "https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html",
+     "note": "ハイブリッドの定義"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ハイブリッドの QR コードの URI は何で始まる？",
+     "a": "CBOR 化した情報を数字にして載せる。",
+     "choices": [
+      "FIDO:/",
+      "https://",
+      "otpauth://",
+      "webauthn:"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "attestation-1",
+   "chapter": "attestation",
+   "status": "draft",
+   "text": "アテステーションは、認証器が自分の種類を示す証明を登録時に添える仕組み。attestation の指定は none (既定)、indirect、direct、enterprise の 4 つ。",
+   "thread": [
+    "none はアテステーションを求めない。プライバシーに配慮した既定",
+    "direct は認証器の証明をそのまま受け取る",
+    "enterprise は組織の管理下の認証器を識別するためのもの"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 6.5 Attestation Types",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-attestation-types",
+     "note": "種類"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "attestation の既定値は？",
+     "a": "求めない設定が既定。",
+     "choices": [
+      "none",
+      "direct",
+      "indirect",
+      "enterprise"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "attestation-2",
+   "chapter": "attestation",
+   "status": "draft",
+   "text": "アテステーションの種類は Basic、Self、AttCA、AnonCA、None。W3C は、アテステーションだけでは中間者攻撃を防げないと注意する (13.4.4)。",
+   "thread": [
+    "Android SafetyNet のアテステーション形式は非推奨",
+    "検証には認証器メーカーのメタデータや信頼ルートが必要",
+    "信頼できない値を前提に許可判定をしない"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 6.5 Attestation Types",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-attestation-types",
+     "note": "種類"
+    },
+    {
+     "title": "W3C WebAuthn L3 13.4.4 Attestation Limitations",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-attestation-limitations",
+     "note": "限界"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "W3C が述べるアテステーションの限界は？",
+     "a": "アテステーションは出自の確認で、通信路の保護ではない。",
+     "choices": [
+      "中間者攻撃を単独では防げない",
+      "常に偽造できる",
+      "秘密鍵を漏らす",
+      "使うと登録できなくなる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "attestation-3",
+   "chapter": "attestation",
+   "status": "draft",
+   "text": "プライバシーの観点で、アテステーションを求めると認証器のモデルが分かる。NIST は、公開向けのアプリでは、アテステーションがないことを理由に使用を拒否すべきでない (SHOULD NOT) とする。",
+   "thread": [
+    "企業向けでは enterprise アテステーションで、管理された認証器だけを許可できる",
+    "要件が明確なときだけ direct を使う",
+    "求めるほど、利用できる認証器が減る"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Appendix B Syncable Authenticators",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/syncable/#appB",
+     "note": "公開アプリでの扱い"
+    },
+    {
+     "title": "A Tour of WebAuthn: Enterprise attestation",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#enterprise-attestation",
+     "note": "企業向け"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "一般向けのアプリでの NIST の推奨は？",
+     "a": "利用可能な認証器を狭めないため。",
+     "choices": [
+      "アテステーションがないことを理由に拒否しない",
+      "必ず direct を要求する",
+      "アテステーションを必須にする",
+      "同期型を禁止する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "attestation-4",
+   "chapter": "attestation",
+   "status": "draft",
+   "text": "拡張 (extensions) は追加機能を要求する仕組み。credProps は資格情報の性質、prf は鍵導出、largeBlob は大きなデータの保存。RP は、要求しない拡張が返ることと、要求した拡張が処理されないことに備えなければならない (MUST)。",
+   "thread": [
+    "結果は無条件に信頼せず、未対応でも動くようにする",
+    "AAGUID は認証器の種類を示し、パスキープロバイダーの識別に使える",
+    "拡張の対応状況はブラウザごとに異なる"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 10 Defined Extensions",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-defined-extensions",
+     "note": "credProps、prf、largeBlob"
+    },
+    {
+     "title": "A Tour of WebAuthn: Attestation",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#attestation-1",
+     "note": "AAGUID"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RP が拡張について備えるべきことは？",
+     "a": "仕様が MUST として求める。",
+     "choices": [
+      "要求していない拡張が返る、要求した拡張が処理されない",
+      "必ず全拡張が返る",
+      "拡張は使えない",
+      "拡張は常に暗号化される"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ux-recovery-1",
+   "chapter": "ux-recovery",
+   "status": "draft",
+   "text": "登録の促しは、強い認証でログインしたあとに行う。passkeys.dev は、isUserVerifyingPlatformAuthenticatorAvailable で対応を確認し、authenticatorAttachment でクロスデバイスの利用を判別する。",
+   "thread": [
+    "拒否されたら繰り返し促さない",
+    "登録後に、いつでもパスキーでログインできることを示す",
+    "クロスデバイスの場合は、端末に保存する案内を出す"
+   ],
+   "sources": [
+    {
+     "title": "passkeys.dev Bootstrapping",
+     "url": "https://passkeys.dev/docs/use-cases/bootstrapping/",
+     "note": "導入の流れ"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "登録を促すタイミングとして適切なのは？",
+     "a": "本人確認がされた状態で行う。",
+     "choices": [
+      "強い認証でログインした後",
+      "初回アクセス時",
+      "ログアウト時",
+      "認証前"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ux-recovery-2",
+   "chapter": "ux-recovery",
+   "status": "draft",
+   "text": "1 つのアカウントに複数のパスキーを登録できるようにし、一覧と名前、削除の画面を用意する。AAGUID でプロバイダーを表示できる。",
+   "thread": [
+    "最後の 1 つを消す操作は、回復手段があるか確認する",
+    "端末を失ったとき、同期されていない単一端末のパスキーだけだと詰む",
+    "追加の認証器の登録を促す"
+   ],
+   "sources": [
+    {
+     "title": "A Tour of WebAuthn: The server side",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#the-server-side",
+     "note": "複数のパスキー"
+    },
+    {
+     "title": "W3C WebAuthn L3 6.1.3 Credential Backup State",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-credential-backup",
+     "note": "単一端末の注意"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "単一端末のパスキーだけを持つ利用者に必要なのは？",
+     "a": "端末の紛失で、アカウントに入れなくなるため。",
+     "choices": [
+      "追加の認証器や回復手段",
+      "何もしない",
+      "パスワードを必ず削除",
+      "登録を禁止"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ux-recovery-3",
+   "chapter": "ux-recovery",
+   "status": "draft",
+   "text": "回復手段は攻撃者の入口になる。パスキーが強くても、弱い回復手段 (SMS やメールだけ) があると、そこが最弱点になる。NIST は、クラウドアカウントの回復の弱さを同期型のリスクに挙げる。",
+   "thread": [
+    "回復時は利用者に通知する (NIST の緩和策)",
+    "回復の強さは、別の認証手段との組み合わせで決める",
+    "アカウント回復の詳細は他のトピックで扱う"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Appendix B Syncable Authenticators",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/syncable/#appB",
+     "note": "リスクと緩和策"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "回復手段の設計で最も重要なのは？",
+     "a": "弱い回復手段が攻撃の入口になる。",
+     "choices": [
+      "最も弱い手段が全体の強さになる",
+      "回復手段は不要",
+      "SMS だけで十分",
+      "回復は常に自動"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ux-recovery-4",
+   "chapter": "ux-recovery",
+   "status": "draft",
+   "text": "パスワードを廃止するかは慎重に決める。W3C は、BS が 0 から 1 に変わったときにパスワードの削除を促してもよい (MAY) とする。A Tour of WebAuthn も、BE と BS を見て判断するよう勧める。",
+   "thread": [
+    "同期されている (BS=1) ことが、回復できる根拠の 1 つになる",
+    "同期されない資格情報だけの場合は、他の手段を残す",
+    "移行期は、パスワードとの併用になる"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 6.1.3 Credential Backup State",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-credential-backup",
+     "note": "促してよい条件"
+    },
+    {
+     "title": "A Tour of WebAuthn: The server side",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#the-server-side",
+     "note": "BE と BS の使い方"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "パスワード削除を促してよい目安は？",
+     "a": "バックアップされた時点で、端末紛失に強くなる。",
+     "choices": [
+      "BS が 0 から 1 に変わったとき",
+      "登録の直後に必ず",
+      "BE が 0 のとき",
+      "何もしないとき"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ux-recovery-5",
+   "chapter": "ux-recovery",
+   "status": "draft",
+   "text": "Signal API で、サーバーの状態をクライアントに伝えられる。signalUnknownCredential は削除済みの資格情報、signalAllAcceptedCredentials は有効な一覧、signalCurrentUserDetails はユーザー名の更新を伝える。",
+   "thread": [
+    "利用者が削除したパスキーが、パスキープロバイダーに残り続けるのを防ぐ",
+    "A Tour of WebAuthn の執筆時点では Signal API は未整備で、「パスキーのリセット」ボタンを勧めていた",
+    "対応はブラウザとプロバイダー次第"
+   ],
+   "sources": [
+    {
+     "title": "W3C WebAuthn L3 Signal Methods",
+     "url": "https://www.w3.org/TR/webauthn-3/#sctn-signal-methods",
+     "note": "Signal API"
+    },
+    {
+     "title": "A Tour of WebAuthn: The server side",
+     "url": "https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#the-server-side",
+     "note": "リセットの考え方"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "signalUnknownCredential の用途は？",
+     "a": "古いパスキーが候補に出続けるのを防ぐ。",
+     "choices": [
+      "サーバーが削除した資格情報をクライアントに知らせる",
+      "新しい鍵の作成",
+      "パスワードの送信",
+      "署名の検証"
+     ]
+    }
+   ]
+  }
+ ]
 }

@@ -3,10 +3,14 @@
     "identity-overview.json",
     "crypto-basics.json",
     "web-security-basics.json",
+    "authentication.json",
+    "sessions-tokens.json",
     "webauthn.json",
-    "oauth-oidc.json",
+    "oauth.json",
+    "oidc-federation.json",
     "auth-attacks.json",
     "authz-models.json",
+    "iam-operations.json",
     "auth-design.json",
     "identity-frontier.json"
   ]

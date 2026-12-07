@@ -19,57 +19,17 @@ python3 -m http.server 8000
 # http://localhost:8000 を開く
 ```
 
-## トピックを追加する
+## 内容の作り方
 
-### 全端末で使う (リポジトリに置く)
+- 原稿は `content/` の Markdown。`node tools/build.mjs` でアプリが読む `topics/*.json` を生成する (JSON は直接編集しない)
+- 全体の構成と、参考にした書籍・知識体系: [docs/curriculum.md](docs/curriculum.md)
+- 原稿の形式と書き方: [content/README.md](content/README.md)
+- AI エージェントに校正させるときの手順: [REVIEW.md](REVIEW.md)。各ポストの `status` (draft → reviewed → verified) で校正の進み具合を管理する
+- push すると GitHub Actions が原稿を検査し、`topics/` の生成し忘れも検出する
 
-1. `topics/<id>.json` を作る (形式は下記)
-2. `topics/index.json` の `topics` にファイル名を足す
-3. push する
+### 1 台の端末だけで使うトピック
 
-### 1 台の端末だけで使う
-
-アプリの「トピック」タブ下部から、JSON の URL かファイルを読み込む。
-
-### トピック JSON の形式
-
-```json
-{
-  "id": "webauthn",
-  "title": "WebAuthn / パスキー",
-  "icon": "🔑",
-  "color": "#00ba7c",
-  "description": "一覧に出る説明",
-  "level": 2,
-  "chapters": [
-    {
-      "id": "basics",
-      "title": "1. 基本の考え方",
-      "explain": { "q": "章の要点を自分の言葉で説明させる問い", "points": ["自己採点の要点", "2〜4 個"] }
-    }
-  ],
-  "posts": [
-    {
-      "id": "basics-1",
-      "chapter": "basics",
-      "text": "タイムラインに出る本文。**太字** と `コード` が使える",
-      "thread": ["スレッドを開くと出る続き", "1 要素が 1 返信"],
-      "sources": [{ "title": "出典名", "url": "https://..." }],
-      "quiz": [{ "q": "投票で出す問題", "choices": ["正解", "誤答 1", "誤答 2", "誤答 3"], "a": "答え (なぜを含めて 1〜3 文)" }]
-    }
-  ]
-}
-```
-
-- `id` は英小文字・数字・ハイフン。進捗は `トピック id / 投稿 id` で記録するので、公開後に id を変えると既読が外れる
-- `posts` の並び順がカリキュラム順になる
-- 必須は `id` `title` `posts[].id` `posts[].text`。ほかは省略できる
-- `level` はトピック一覧の並びと見出しに使う (0 入口、1 前提知識、2 プロトコル、3 攻撃と防御、4 設計、5 最前線)
-- `choices` は 4 つ、先頭が正解 (表示時に並びを混ぜる)。誤答は「ありがちな誤解」にすると学びになる。40 文字程度まで
-- `choices` がない問題は、答えを思い浮かべてから開いて「合ってた / 違った」を選ぶ形で出る
-- `quiz` がない投稿は、復習のときに本文を「おさらい」としてそのまま出す
-
-Claude などに「このリポジトリの README の形式で、<テーマ> のトピック JSON を作って」と頼むと作りやすい。
+アプリの「トピック」タブ下部から、`topics/*.json` と同じ形式の JSON を URL かファイルで読み込める。
 
 ## 更新したのに反映されないとき
 

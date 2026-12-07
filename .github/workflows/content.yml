@@ -1,0 +1,14 @@
+# 原稿 (content/) の検査と、生成物 (topics/) が原稿と一致しているかの確認
+name: content
+on:
+  push:
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/build.mjs --check

@@ -1,7 +1,7 @@
 // オフラインでも読めるようにするための Service Worker
 // アプリ本体はキャッシュ優先、トピックの JSON は新しい内容を取りにいき、取れなければキャッシュを使う
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const CACHE = `learn-feed-${VERSION}`;
 const SHELL = [
   './',

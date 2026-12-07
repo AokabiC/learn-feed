@@ -19,7 +19,7 @@ const MASTERED_DAYS = 21;
 const REVIEW_EVERY = 3;
 
 const XP = { read: 2, correct: 10, wrong: 4, explain: 15 };
-const LEVEL_NAMES = ['入口', 'L1 前提知識', 'L2 プロトコル', 'L3 攻撃と防御', 'L4 設計', 'L5 最前線'];
+const LEVEL_NAMES = ['入口', 'L1 前提知識', 'L2 仕組み', 'L3 攻撃と防御', 'L4 設計と運用', 'L5 最前線'];
 
 // ---------- 状態 ----------
 
@@ -930,13 +930,15 @@ function openThread(k, push = true) {
   const sources = (post.sources ?? [])
     .map((s) => ({ ...s, href: safeUrl(s.url) }))
     .filter((s) => s.href)
-    .map((s) => `<li><a href="${esc(s.href)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.href)}</a></li>`).join('');
+    .map((s) => `<li><a href="${esc(s.href)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.href)}</a>${s.note ? `<div class="source-note">${esc(s.note)}</div>` : ''}</li>`).join('');
 
   // 同じトピック内の前後へ移れるようにして、スレッドだけで章を読み進められるようにする
   const i = topic.posts.indexOf(post);
   const prev = topic.posts[i - 1];
   const next = topic.posts[i + 1];
-  const status = cardStatus(k) === 'mastered' ? '<span class="badge mastered">習得</span>' : '<span class="badge learning">学習中</span>';
+  const status = (cardStatus(k) === 'mastered' ? '<span class="badge mastered">習得</span>' : '<span class="badge learning">学習中</span>') +
+    // 原稿の校正状態。まだ別の目で出典と照合していない内容だと分かるようにする
+    (post.status === 'draft' ? ' <span class="badge draft" title="出典との照合がまだ書き手だけの内容です">未校正</span>' : '');
 
   $('#thread-body').innerHTML = `
     <div class="post" data-key="${esc(k)}">

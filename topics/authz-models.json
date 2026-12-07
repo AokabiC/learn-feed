@@ -1,566 +1,741 @@
 {
-  "id": "authz-models",
-  "title": "認可モデルとアクセス制御",
-  "icon": "🛡️",
-  "color": "#17bf63",
-  "level": 4,
-  "description": "アプリ内の「誰が何をしてよいか」をどう設計するか。ACL / RBAC / ABAC / ReBAC、Zanzibar、OPA・Cedar、テナント分離、OAuth スコープとの関係、サービス間認可、監査まで。",
-  "chapters": [
+ "id": "authz-models",
+ "title": "認可の設計と実装",
+ "icon": "🧭",
+ "color": "#17bf63",
+ "description": "最小権限と PDP / PEP の考え方から、ACL・RBAC・ABAC・ReBAC、ポリシーエンジン、API の認可実装とテストまでを学ぶ。",
+ "level": 4,
+ "chapters": [
+  {
+   "id": "concepts",
+   "title": "1. 認可の基本原則と部品",
+   "explain": {
+    "q": "認可設計の基本原則と、PDP / PEP / PAP / PIP の役割を説明すると？",
+    "points": [
+     "最小権限、デフォルト拒否、すべてのリクエストでの検証が基本原則",
+     "PDP が判断し、PEP が強制し、PAP がポリシーを管理し、PIP が属性を提供する",
+     "検証は信頼できるサーバー側の層で行い、クライアントの制御に頼らない"
+    ]
+   }
+  },
+  {
+   "id": "models",
+   "title": "2. 認可モデルの比較",
+   "explain": {
+    "q": "ACL・RBAC・ABAC・ReBAC・ケイパビリティの違いを説明すると？",
+    "points": [
+     "ACL はオブジェクトごとに許可を持ち、RBAC は役割に、ABAC は属性とポリシーに、ReBAC は関係に基づく",
+     "規模や細かさが増すと、ロールの爆発など、モデルごとの限界が出る",
+     "どれが優れているかではなく、判断に必要な情報で選ぶ"
+    ]
+   }
+  },
+  {
+   "id": "rebac",
+   "title": "3. ReBAC と Zanzibar",
+   "explain": {
+    "q": "ReBAC と Zanzibar 系システムの考え方を説明すると？",
+    "points": [
+     "権限を、オブジェクトと利用者の関係 (タプル) と、関係の導出規則で表す",
+     "グループや親子の関係をたどって、権限を計算する",
+     "権限の変更直後の整合性 (new enemy 問題) が、分散システムの課題になる"
+    ]
+   }
+  },
+  {
+   "id": "policy-engines",
+   "title": "4. ポリシーエンジン",
+   "explain": {
+    "q": "ポリシーエンジン (OPA・Cedar) の考え方と特徴を説明すると？",
+    "points": [
+     "判断 (ポリシー) と強制 (アプリ) を分け、ポリシーをコードの外で管理する",
+     "OPA は Rego で任意の構造の判断を返し、Cedar は PARC のリクエストに許可・拒否を返す",
+     "デフォルト拒否や forbid の優先など、安全側に倒れる規則を理解しておく"
+    ]
+   }
+  },
+  {
+   "id": "implementation",
+   "title": "5. API の認可実装",
+   "explain": {
+    "q": "API の認可で起きやすい欠陥と、実装の対策を説明すると？",
+    "points": [
+     "オブジェクト (BOLA)、プロパティ (BOPLA)、機能 (BFLA) の 3 つの単位で検査が必要",
+     "ID を受け取る処理は、そのオブジェクトへの権限を検査する。自分の ID との比較だけでは足りない",
+     "マルチテナントでは、テナント条件を必ず付け、さらに個別の権限も検査する"
+    ]
+   }
+  },
+  {
+   "id": "testing",
+   "title": "6. 認可のテストと回帰の防止",
+   "explain": {
+    "q": "認可をテストし、回帰を防ぐ方法を説明すると？",
+    "points": [
+     "機能 × ロールの認可マトリクスを機械可読な形で持ち、統合テストの入力にする",
+     "利用者 A と B を用意し、A が B のオブジェクトに操作できないことを確かめる",
+     "リリースごとに実行して回帰を検出し、権限の肥大化も定期的に見直す"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "concepts-1",
+   "chapter": "concepts",
+   "status": "draft",
+   "text": "認可の基本原則は、最小権限 (必要な権限だけを与える)、フェイルセーフなデフォルト (明示的に許可されたものだけを通す)、すべてのアクセスの検査 (complete mediation)。Saltzer と Schroeder が 1975 年の論文で設計原則として整理した。",
+   "thread": [
+    "OWASP の Authorization チートシートも、最小権限、デフォルト拒否、すべてのリクエストでの検証、サーバー側での検査を挙げる",
+    "デフォルト拒否が重要なのは、書き忘れたルールが「許可」ではなく「拒否」に倒れるため",
+    "検査を一部の経路に限ると、検査のない経路が抜け道になる"
+   ],
+   "sources": [
     {
-      "id": "basics",
-      "title": "1. 認可の基本原則",
-      "explain": {
-        "q": "認可を設計するときに守るべき基本原則と、判定を担う部品の分担を、自分の言葉で説明してください。",
-        "points": [
-          "最小権限とデフォルト拒否: 明示的に許したものだけ通す",
-          "判定は信頼できるサーバー側で、リクエストごとに行う (クライアントの表示制御は認可ではない)",
-          "PEP が強制し、PDP が決定し、PIP が属性を供給する。判定ロジックを散らさない"
-        ]
-      }
+     "title": "Saltzer and Schroeder, The Protection of Information in Computer Systems",
+     "url": "https://web.mit.edu/Saltzer/www/publications/protection/Basic.html",
+     "note": "フェイルセーフなデフォルト、最小権限、完全な仲介"
     },
     {
-      "id": "models",
-      "title": "2. アクセス制御モデル",
-      "explain": {
-        "q": "ACL / RBAC / ABAC / ReBAC の違いを、「何を判定の根拠にするか」の軸で説明し、それぞれの弱点も述べてください。",
-        "points": [
-          "ACL はオブジェクトごとに許可する主体を列挙する。RBAC はロール、ABAC は属性、ReBAC は主体とオブジェクトの関係を根拠にする",
-          "RBAC は静的な役職には向くが、文脈依存の条件を表すとロールが爆発する",
-          "ABAC は表現力が高い反面、ポリシーの把握・検証が難しくなる",
-          "ReBAC は「フォルダの閲覧者は中のドキュメントも閲覧できる」のような継承・共有を自然に表せる"
-        ]
-      }
-    },
-    {
-      "id": "zanzibar",
-      "title": "3. Zanzibar と関係ベース認可",
-      "explain": {
-        "q": "Zanzibar の仕組み (データモデル・継承の表現・一貫性) を説明し、OpenFGA や SpiceDB との関係にも触れてください。",
-        "points": [
-          "認可データを関係タプル (オブジェクト#関係@ユーザー) として保存し、Check で判定する",
-          "ユーザーセット書き換えルールで、ロール内包や親フォルダからの継承を表す",
-          "new enemy 問題を防ぐために、zookie で ACL の更新順序を尊重した読み取りをする",
-          "OpenFGA や SpiceDB は Zanzibar に影響を受けた OSS 実装"
-        ]
-      }
-    },
-    {
-      "id": "engines",
-      "title": "4. ポリシーエンジン",
-      "explain": {
-        "q": "認可ロジックをアプリのコードから切り出す利点と、OPA / Cedar それぞれの評価の考え方を説明してください。",
-        "points": [
-          "判定 (policy decision) と強制 (enforcement) を分離し、ポリシーをコードとして管理・テストできる",
-          "OPA は Rego で書き、default を明示しないと undefined になる点に注意する",
-          "Cedar は principal / action / resource / context に対し、デフォルト拒否で forbid が permit に勝つ"
-        ]
-      }
-    },
-    {
-      "id": "tenant",
-      "title": "5. テナント分離とオブジェクト単位の認可",
-      "explain": {
-        "q": "IDOR (BOLA) が起きる理由と、マルチテナントでデータ越境を防ぐための設計を説明してください。",
-        "points": [
-          "ID を受け取る箇所で、そのオブジェクトへの操作権限を毎回確認していないと起きる",
-          "ID を推測しにくくしても認可の代わりにはならない",
-          "テナント ID はクライアント入力を信用せず、認証済みの文脈から決めて検索条件に必ず含める",
-          "RLS・キャッシュキーなど、すべてのアクセス経路でテナント境界を効かせる"
-        ]
-      }
-    },
-    {
-      "id": "oauth",
-      "title": "6. OAuth のスコープとアプリ内の権限",
-      "explain": {
-        "q": "OAuth のスコープとアプリ内の権限はどういう関係か、なぜスコープだけでは認可が足りないのかを説明してください。",
-        "points": [
-          "スコープはユーザーがクライアントに委ねた範囲の上限であり、ユーザー自身の権限そのものではない",
-          "リソースサーバーは、スコープに加えてユーザーのアプリ内権限・オブジェクトへの権限も確認する",
-          "RAR (RFC 9396) は authorization_details で、金額や対象リソースなど構造化された細かい委任を表せる"
-        ]
-      }
-    },
-    {
-      "id": "service",
-      "title": "7. サービス間の認可と監査",
-      "explain": {
-        "q": "サービス間認可でのワークロード ID とトークン交換の役割、および認可の運用 (監査・棚卸し) で必要なことを説明してください。",
-        "points": [
-          "SPIFFE ID と SVID で、ネットワーク位置ではなくワークロード自体を識別・証明する",
-          "トークン交換 (RFC 8693) で、呼び出し先向けのトークンを発行する。委任では act クレームで実行者を表す",
-          "認可の失敗や権限変更を監査ログに残し、権限は定期的に棚卸しして蓄積を防ぐ"
-        ]
-      }
+     "title": "OWASP Authorization Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+     "note": "最小権限、デフォルト拒否、毎回の検証"
     }
-  ],
-  "posts": [
+   ],
+   "quiz": [
     {
-      "id": "basics-1",
-      "chapter": "basics",
-      "text": "認可設計の出発点は **最小権限**。主体には、タスクに必要な最小限の権限だけを与える。\n\n「とりあえず管理者権限」「あとで絞る」は、後から絞れないまま残りやすい。",
-      "thread": [
-        "NIST の用語集では、最小権限は「割り当てられたタスクの達成に必要な最小限」に権限を制限する原則とされる。ユーザーだけでなく、ユーザーに代わって動くプロセスにも適用される。",
-        "サービスアカウントや API キーにも同じ原則が当てはまる。人間より見直されにくく、広い権限のまま放置されがち。"
-      ],
-      "sources": [
-        { "title": "NIST CSRC Glossary: least privilege", "url": "https://csrc.nist.gov/glossary/term/least_privilege" },
-        { "title": "OWASP Authorization Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html" }
-      ],
-      "quiz": [
-        { "q": "ユーザーだけでなく、サービスアカウントにも最小権限を適用すべきなのはなぜ?", "a": "最小権限は「ユーザーに代わって動くプロセス」にも適用される原則で、サービスアカウントは広い権限のまま見直されずに残りやすく、漏えい時の被害が大きくなるから。", "choices": ["代理で動くプロセスにも適用され、放置されがちだから", "サービスアカウントは人間より常に監視されるから", "最小権限は人間のユーザーにだけ適用する原則だから", "サービスアカウントは侵害されても被害が小さいから"] }
-      ]
-    },
-    {
-      "id": "basics-2",
-      "chapter": "basics",
-      "text": "**デフォルト拒否**: 明示的に許可されていないものは拒否する。\n\n許可リスト方式にしておけば、ルールの書き漏らしは「使えない」という安全側の失敗になる。",
-      "thread": [
-        "逆に、拒否リスト方式だと書き漏らしは「通ってしまう」危険側の失敗になる。新しいエンドポイントを足したときに穴が空きやすい。",
-        "OWASP の Authorization Cheat Sheet も、アプリはデフォルトでアクセスを拒否するように設定すべきとしている。"
-      ],
-      "sources": [
-        { "title": "OWASP Authorization Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html" }
-      ],
-      "quiz": [
-        { "q": "許可リスト方式 (デフォルト拒否) と拒否リスト方式で、ルールの書き漏らしの結果はどう違う?", "a": "許可リスト方式では書き漏らしが「使えない」になり安全側に倒れる。拒否リスト方式では「通ってしまう」ため、新機能追加時などに穴が空く。", "choices": ["許可リストは使えない側、拒否リストは通る側に倒れる", "どちらも書き漏らしは安全側に倒れる", "許可リストは書き漏らすと全員が通ってしまう", "拒否リストは書き漏らすと全員が使えなくなる"] }
-      ]
-    },
-    {
-      "id": "basics-3",
-      "chapter": "basics",
-      "text": "認可の判定は、**信頼できるサーバー側で、リクエストごとに**行う。\n\nボタンを隠す、画面遷移を塞ぐといったクライアントの制御は UX であって、認可ではない。",
-      "thread": [
-        "攻撃者は UI を経由せず、API を直接叩ける。サーバーが検査しなければ、画面で隠した機能もそのまま使われる。",
-        "OWASP も「権限はすべてのリクエストで正しく検証する」としている。1 か所の検査漏れがリソースの露出につながるため、検査は個別の実装に任せず、全体に効く仕組み (ミドルウェアなど) に寄せる。",
-        "ログイン時に一度だけ権限を調べて結果を使い回す設計は、権限剥奪が反映されないので避ける。"
-      ],
-      "sources": [
-        { "title": "OWASP Authorization Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html" }
-      ],
-      "quiz": [
-        { "q": "管理画面のボタンを管理者以外に表示しないだけでは、なぜ認可として不十分?", "a": "攻撃者は UI を経由せずに API を直接呼べる。サーバー側で毎回権限を検査しない限り、画面で隠しても機能は使えてしまうから。", "choices": ["攻撃者は UI を経由せず API を直接呼べるから", "ボタンが非表示だと API の URL が存在しなくなるから", "非表示の制御は一部のブラウザでしか効かないから", "管理者以外は画面の URL を知り得ないから"] },
-        { "q": "ログイン時に権限を一度だけ調べてセッション中は使い回す設計の問題点は?", "a": "途中で権限を剥奪・変更しても反映されず、剥奪後も古い権限で操作できてしまう。", "choices": ["剥奪や変更が、使い回す間は反映されない", "権限の検査が遅くなりレスポンスが悪化する", "セッション ID が漏れやすくなってしまう", "ログイン時に権限が付与されなくなる"] }
-      ]
-    },
-    {
-      "id": "basics-4",
-      "chapter": "basics",
-      "text": "認可の部品には名前がある。NIST SP 800-162 の整理では:\n\n- **PEP** (Policy Enforcement Point): 判定を強制する\n- **PDP** (Policy Decision Point): 判定を計算する\n- **PIP** (Policy Information Point): 判定に必要な属性を供給する\n- **PAP** (Policy Administration Point): ポリシーを作成・管理する",
-      "thread": [
-        "PEP はリクエストを受けて PDP に問い合わせ、結果に従って通す / 止める。判定そのものは PDP の仕事。",
-        "NIST は、PDP と PEP の機能は分散させても集中させてもよく、物理的にも論理的にも分けられるとしている。アプリ内のライブラリでも、独立した認可サービスでも、この役割分担で考えられる。",
-        "この分担を意識すると、「判定ロジックがコントローラのあちこちに散らばる」設計の問題点が見えやすくなる。"
-      ],
-      "sources": [
-        { "title": "NIST SP 800-162 Guide to Attribute Based Access Control (ABAC)", "url": "https://nvlpubs.nist.gov/nistpubs/specialpublications/NIST.SP.800-162.pdf" }
-      ],
-      "quiz": [
-        { "q": "PEP と PDP の役割の違いは?", "a": "PDP がポリシーを評価して許可 / 拒否を決定し、PEP がその決定に従って実際にアクセスを通す / 止める。決定と強制を分けることで、判定ロジックを一元化できる。", "choices": ["PDP が許可 / 拒否を決め、PEP がそれに従って通す / 止める", "PEP が許可 / 拒否を決め、PDP がそれに従って通す / 止める", "PEP がポリシーを管理し、PDP が属性を供給する", "PDP はユーザー認証を行い、PEP は属性を保管する"] },
-        { "q": "PIP は何のために必要?", "a": "PDP が判定するには主体・オブジェクト・環境の属性が要る。PIP はその属性を取得する供給元で、PDP が自前で全データを持たなくて済む。", "choices": ["PDP が判定に使う主体・対象・環境の属性を供給するため", "PDP が下した判定をリクエスト元に強制するため", "ポリシーを作成し管理画面で編集するため", "ユーザーのパスワードを検証するため"] }
-      ]
-    },
-    {
-      "id": "models-1",
-      "chapter": "models",
-      "text": "**ACL** (Access Control List): オブジェクトごとに、アクセスしてよい主体と権限を列挙する。\n\n「このドキュメントは Alice が編集、Bob が閲覧」を素直に表せる。",
-      "thread": [
-        "NIST SP 800-162 は、ACL ではオブジェクトごとに主体と権限の組を持ち、許可は個別に管理される、と説明している。",
-        "弱点は、主体や状況の変化に追従しにくいこと。許可は静的で、取り消しを忘れると、ユーザーが権限を蓄積していく (NIST の記述)。"
-      ],
-      "sources": [
-        { "title": "NIST SP 800-162 Guide to Attribute Based Access Control (ABAC)", "url": "https://nvlpubs.nist.gov/nistpubs/specialpublications/NIST.SP.800-162.pdf" }
-      ],
-      "quiz": [
-        { "q": "ACL の運用で、権限が蓄積していくのはなぜ?", "a": "ACL への追加は個別・静的な判断で、状況が変わったときに外す通知や見直しの仕組みが別途必要になる。外し忘れが積み重なるため。", "choices": ["追加は個別判断で、外す仕組みが別に要り外し忘れる", "ACL は 1 人に 1 つしか権限を付けられないから", "ACL は権限の期限を自動で付与するから", "ACL への追加は管理者しかできないから"] }
-      ]
-    },
-    {
-      "id": "models-2",
-      "chapter": "models",
-      "text": "**RBAC** (Role-Based Access Control): ユーザーにロールを割り当て、ロールに権限を割り当てる。\n\n権限を個人ごとではなく、職務のまとまりで管理できる。",
-      "thread": [
-        "NIST の RBAC の説明では、各ユーザーは 1 つ以上のロールに割り当てられ、各ロールは 1 つ以上の権限に割り当てられる。",
-        "組織の構造に沿って管理できるので、人の異動や入社・退社への対応が楽になる。",
-        "一方で、ロールの定義は「静的な役職」に寄りがち。「自分が作ったものだけ編集できる」のような、オブジェクトとの関係には直接答えられない。"
-      ],
-      "sources": [
-        { "title": "NIST CSRC: Role Based Access Control", "url": "https://csrc.nist.gov/projects/role-based-access-control" },
-        { "title": "NIST SP 800-162 Guide to Attribute Based Access Control (ABAC)", "url": "https://nvlpubs.nist.gov/nistpubs/specialpublications/NIST.SP.800-162.pdf" }
-      ],
-      "quiz": [
-        { "q": "RBAC で、権限は何を介してユーザーに与えられる?", "a": "ロールを介する。ユーザーにロールを割り当て、ロールに権限を割り当てるので、権限を個人ごとに管理しなくてよい。", "choices": ["ロールを介して与える", "ユーザーごとに個別の権限リストで与える", "オブジェクトの属性を介して与える", "ユーザーの所属部署を介して自動で与える"] },
-        { "q": "「自分が投稿したコメントだけ削除できる」を素直に RBAC だけで表せないのはなぜ?", "a": "ロールは主体の役職などで決まり、特定のオブジェクトとの関係 (作成者かどうか) を表現しない。オブジェクトごとの判定が別途必要になる。", "choices": ["ロールは職務で決まり作成者などの関係を持たないから", "RBAC はユーザーに権限を付けられないから", "RBAC は削除権限を表現できないから", "RBAC は 1 ユーザーに 1 ロールしか持てないから"] }
-      ]
-    },
-    {
-      "id": "models-3",
-      "chapter": "models",
-      "text": "RBAC の典型的な失敗が **ロールの爆発** (role explosion)。\n\n「東京支社の」「医療機関で」「研修を修了した」など、条件を足すたびに、特定用途のロールが増殖する。",
-      "thread": [
-        "NIST SP 800-162 は、RBAC は複数要素の判定 (場所や特定の研修修了など) を容易には扱えないとし、無理に実装すると場当たり的で所属の少ないロールが大量に必要になり、これを「ロールの爆発」と呼ぶことがあると述べている。",
-        "ロールが増えると、誰がどの権限を持つのかを把握・監査できなくなる。結局、最小権限の維持が難しくなる。",
-        "対策は、静的なロールで表すものと、属性や関係で動的に判定するものを分けること。"
-      ],
-      "sources": [
-        { "title": "NIST SP 800-162 Guide to Attribute Based Access Control (ABAC)", "url": "https://nvlpubs.nist.gov/nistpubs/specialpublications/NIST.SP.800-162.pdf" }
-      ],
-      "quiz": [
-        { "q": "ロールの爆発はなぜ起きる?", "a": "RBAC は主体のロールだけで判定するため、場所・研修修了などの動的な条件を表そうとすると、条件の組み合わせごとに場当たり的なロールを作ることになるから。", "choices": ["動的な条件ごとに場当たり的なロールが増えるから", "ロールの定義を共通化しすぎるから", "ロールが人事異動のたびに自動生成されるから", "ABAC を併用すると必ず起きるから"] },
-        { "q": "ロールが増えすぎると、セキュリティ上どんな問題が出る?", "a": "誰がどの権限を持つのか把握・監査しづらくなり、過剰な権限の付与や剥奪漏れが起きやすく、最小権限が保てなくなる。", "choices": ["誰が何の権限を持つか把握・監査しにくくなる", "ロールの名前が重複して認証が通らなくなる", "ユーザーのパスワード強度が下がる", "認可の判定が拒否に倒れて誰も使えなくなる"] }
-      ]
-    },
-    {
-      "id": "models-4",
-      "chapter": "models",
-      "text": "**ABAC** (Attribute-Based Access Control): 主体の属性、オブジェクトの属性、環境条件と、それらで書かれたポリシーで判定する。\n\n例: 「部署が一致し、かつ勤務時間内なら閲覧可」",
-      "thread": [
-        "NIST SP 800-162 の定義では、主体の属性、オブジェクトの属性、環境条件、およびそれらの属性・条件で記述されたポリシー集合に基づいて、許可 / 拒否を決める方式。",
-        "NIST は、ACL は「身元」という属性、RBAC は「ロール」という属性で動く、ABAC の特殊なケースと見られる、としている。ABAC の肝は、多数の属性を評価する複雑な論理ルールとしてのポリシー。",
-        "弱点: ポリシーが強力な分、「誰が何にアクセスできるか」を逆引きしづらい。属性の品質 (正確さ・更新) が判定の品質になる。"
-      ],
-      "sources": [
-        { "title": "NIST SP 800-162 Guide to Attribute Based Access Control (ABAC)", "url": "https://nvlpubs.nist.gov/nistpubs/specialpublications/NIST.SP.800-162.pdf" }
-      ],
-      "quiz": [
-        { "q": "ABAC は、ACL や RBAC とどんな関係にあると NIST は説明している?", "a": "ACL は身元、RBAC はロールという属性で動く、ABAC の特殊なケースと見なせる。ABAC は複数の属性を条件にしたポリシーを書ける点が違う。", "choices": ["ACL も RBAC も ABAC の特殊なケースと見なせる", "ABAC は ACL と RBAC を組み合わせた派生だ", "ABAC は RBAC の上位互換で別の概念だ", "ABAC は ACL の旧称にすぎない"] },
-        { "q": "ABAC の判定の質は、何に強く依存する?", "a": "属性の正確さと鮮度。属性が古い・誤っていれば、ポリシーが正しくても誤った許可・拒否になる。", "choices": ["属性の正確さと鮮度", "ポリシーの記述行数の少なさ", "ロールの数の多さ", "アクセス元の IP アドレスの種類"] }
-      ]
-    },
-    {
-      "id": "models-5",
-      "chapter": "models",
-      "text": "**ReBAC** (Relationship-Based Access Control): 主体とオブジェクトの「関係」で判定する。\n\n「ドキュメントの閲覧者」「フォルダの親」「チームのメンバー」といった関係をたどって決める。",
-      "thread": [
-        "共有・階層・組織の入れ子を持つアプリ (ドキュメント、リポジトリ、SNS) と相性がよい。「親フォルダの閲覧者は中のドキュメントも閲覧できる」のような継承を、関係のたどりで表せる。",
-        "OWASP の Authorization Cheat Sheet は、アプリ開発では ABAC や ReBAC を基本的に優先すべきとしている。",
-        "次章の Zanzibar は、ReBAC を大規模に実現した代表例。"
-      ],
-      "sources": [
-        { "title": "OWASP Authorization Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html" },
-        { "title": "Zanzibar: Google's Consistent, Global Authorization System (USENIX ATC 2019)", "url": "https://www.usenix.org/system/files/atc19-pang.pdf" }
-      ],
-      "quiz": [
-        { "q": "ドキュメント共有アプリで ReBAC が RBAC より向く理由は?", "a": "権限が「そのドキュメント・フォルダとの関係」で決まり、親フォルダの閲覧者が子にも閲覧できる、といった継承を関係のたどりで表せる。RBAC では対象ごとにロールを増やす必要がある。", "choices": ["権限が対象との関係で決まり、親から継承できるから", "RBAC は共有機能を実装できないから", "ReBAC はロールを一切使わず管理が不要になるから", "ReBAC は認証を省略できるから"] }
-      ]
-    },
-    {
-      "id": "zanzibar-1",
-      "chapter": "zanzibar",
-      "text": "**Zanzibar** は Google の認可システム (USENIX ATC 2019)。Calendar、Drive、Maps、Photos、YouTube などの認可を担う。\n\n論文によれば、数兆の ACL を保存し、毎秒数百万の認可チェックを処理、3 年間の運用で 99.999% 超の可用性。",
-      "thread": [
-        "認可を各サービスが個別に実装する代わりに、共通の基盤として提供する発想。",
-        "データは「関係タプル」で表す。例 (論文 Table 1): `doc:readme#owner@10` は「ユーザー 10 は doc:readme の owner」、`group:eng#member@11` は「ユーザー 11 は group:eng の member」。",
-        "`doc:readme#viewer@group:eng#member` のように、主体にユーザーセット (別オブジェクトの関係) を指定できる。「eng グループのメンバーは readme の viewer」を 1 本のタプルで表せる。"
-      ],
-      "sources": [
-        { "title": "Zanzibar: Google's Consistent, Global Authorization System (USENIX ATC 2019)", "url": "https://www.usenix.org/system/files/atc19-pang.pdf" }
-      ],
-      "quiz": [
-        { "q": "`doc:readme#viewer@group:eng#member` は何を意味する?", "a": "group:eng の member (メンバー) である全員が、doc:readme の viewer であること。個々のユーザーを列挙せず、グループのメンバー関係を介して権限を与えられる。", "choices": ["group:eng のメンバー全員が doc:readme の viewer", "doc:readme のメンバー全員が group:eng の viewer", "group:eng の全員が doc:readme の owner", "doc:readme の viewer だけが group:eng に入る"] }
-      ]
-    },
-    {
-      "id": "zanzibar-2",
-      "chapter": "zanzibar",
-      "text": "オブジェクトごとにタプルを書くと膨大になる。Zanzibar は、関係同士の関係を **ユーザーセット書き換えルール** で、オブジェクトに依存しない形で定義する。\n\n例: 「owner は editor でもあり、editor は viewer でもある」",
-      "thread": [
-        "名前空間の設定に、関係ごとの書き換えルールを書く。葉に使える要素は `this` (保存されたタプル)、`computed_userset` (同じオブジェクトの別の関係を参照)、`tuple_to_userset` (タプルをたどって別オブジェクトの関係を参照)。",
-        "`tuple_to_userset` で、「ドキュメントの親フォルダを調べ、その viewer を継承する」を表せる。論文の例では、親フォルダの viewer はドキュメントの viewer にもなる。",
-        "ユーザーセット式は、union に加え、intersection や exclusion でも組み合わせられる。"
-      ],
-      "sources": [
-        { "title": "Zanzibar: Google's Consistent, Global Authorization System (USENIX ATC 2019)", "url": "https://www.usenix.org/system/files/atc19-pang.pdf" }
-      ],
-      "quiz": [
-        { "q": "「editor は viewer でもある」を、ドキュメントごとのタプルではなくルールで定義する利点は?", "a": "オブジェクトごとに viewer のタプルを追加すると保存が無駄に増え、変更も全オブジェクトに及ぶ。名前空間単位のルールなら、1 か所の定義で全オブジェクトに適用できる。", "choices": ["1 か所のルールで全てに適用でき保存も減る", "ルールにすると認可の判定処理が速くなる", "ルールにすると認可データが暗号化される", "タプルを書かなくてもユーザー認証が通る"] },
-        { "q": "`tuple_to_userset` で何が表現できる?", "a": "別のタプル (例: parent) をたどって他のオブジェクトの関係を参照すること。「親フォルダの viewer を、子ドキュメントの viewer としても扱う」ような継承に使う。", "choices": ["別のタプルをたどり、他オブジェクトの関係を参照する", "ユーザーのパスワードを別のタプルに変換する", "ルールの評価結果を暗号化して保存する", "タプルの有効期限を自動で延長する"] }
-      ]
-    },
-    {
-      "id": "zanzibar-3",
-      "chapter": "zanzibar",
-      "text": "分散した認可システムの難所が **new enemy 問題**。\n\n例: Alice がフォルダから Bob を外す → その後、新しいドキュメントをフォルダに移す。Bob が古い ACL で判定されると、新ドキュメントが見えてしまう。",
-      "thread": [
-        "論文は、ACL の更新順序を守らない場合と、新しいコンテンツに古い ACL を適用してしまう場合の 2 パターンを挙げる。",
-        "対策として Zanzibar は外部一貫性とスナップショット読み取りを提供し、**zookie** を使う。コンテンツ変更時に取得した zookie をコンテンツと原子的に保存し、以降の Check で渡す。これで「その時点以降の ACL」で判定される。",
-        "つまり認可データの鮮度は、単なる性能の話ではなく、安全性の問題。"
-      ],
-      "sources": [
-        { "title": "Zanzibar: Google's Consistent, Global Authorization System (USENIX ATC 2019)", "url": "https://www.usenix.org/system/files/atc19-pang.pdf" }
-      ],
-      "quiz": [
-        { "q": "new enemy 問題とは何か?", "a": "ACL の変更順序や新旧のずれのせいで、権限を外された人 (新たな敵) が、その後に追加された内容を見られてしまう問題。例: Bob を外した後に追加したドキュメントを、古い ACL で判定して Bob に見せてしまう。", "choices": ["外した人が、その後追加された内容を古い ACL で見られる問題", "ACL の更新が遅くて新規ユーザーが閲覧できない問題", "権限がないのに ACL の変更ができてしまう問題", "ACL のデータが重複して保存される問題"] },
-        { "q": "zookie は new enemy 問題をどう防ぐ?", "a": "コンテンツ版を表すタイムスタンプ付きの値をコンテンツと一緒に保存し、Check 時に渡す。これにより、その版以降のスナップショットで ACL が評価され、古い ACL による判定を避けられる。", "choices": ["版を表す値をコンテンツと保存し、Check でその版以降を評価", "ACL を全ノードへ同期するまで書き込みを止める", "コンテンツごとに ACL を暗号化して保存する", "Check の結果を長期間キャッシュする"] }
-      ]
-    },
-    {
-      "id": "zanzibar-4",
-      "chapter": "zanzibar",
-      "text": "Zanzibar に影響を受けた OSS が **OpenFGA** と **SpiceDB**。どちらも「認可モデル (スキーマ) + 関係タプル」を保存し、Check で判定する。",
-      "thread": [
-        "OpenFGA: type、relation、object、user、relationship tuple を概念とする。Check API は `allowed: true / false` を返す。ドキュメントによれば、JSON のモデル構文は Zanzibar 論文の構文に近い。",
-        "SpiceDB: スキーマに `definition`、`relation`、`permission` を書く。`permission view = reader + writer` や、矢印 `->` による親からの継承 (例: `reader + parent_folder->read`) が書ける。リレーションシップにはキャベット (条件式) も付けられる。",
-        "OSS の実装ごとに、論文の機能のうち何を、どんな一貫性で提供するかは異なる。採用時は、各製品のドキュメントで確認する。"
-      ],
-      "sources": [
-        { "title": "OpenFGA Concepts", "url": "https://openfga.dev/docs/concepts" },
-        { "title": "SpiceDB Schema", "url": "https://authzed.com/docs/spicedb/concepts/schema" }
-      ],
-      "quiz": [
-        { "q": "SpiceDB の `permission read = reader + parent_folder->read` は何を表す?", "a": "そのオブジェクトの reader か、親フォルダの read 権限を持つ者が read できる。矢印で親オブジェクトの権限をたどり、継承を表している。", "choices": ["reader か、親フォルダの read 権限を持つ者が read できる", "reader かつ親フォルダの read 権限を持つ者だけが read できる", "親フォルダの reader が read を禁止される", "reader が親フォルダの read 権限を取り消せる"] },
-        { "q": "OpenFGA の Check API は何を答える?", "a": "ユーザーがオブジェクトに対して指定の関係を持つか (allowed の真偽)。認可モデルと保存済みの関係タプルから決まる。", "choices": ["指定の関係をユーザーが持つかの真偽", "ユーザーのパスワードが正しいかの真偽", "ユーザーが持つ全ての権限の一覧", "関係タプルの保存先データベースの名前"] }
-      ]
-    },
-    {
-      "id": "engines-1",
-      "chapter": "engines",
-      "text": "**ポリシーエンジン**は、認可ロジックをアプリのコードから切り出して、ポリシーとして管理する仕組み。\n\n**OPA** (Open Policy Agent) は、汎用のポリシーエンジン。アプリが構造化データ (JSON) を渡して問い合わせ、決定を受け取る。",
-      "thread": [
-        "OPA の公式ドキュメントは、OPA がポリシー決定 (decision-making) とポリシー強制 (enforcement) を分離するとしている。アプリが強制し、OPA が判定ロジックを持つ。NIST の PEP / PDP の分担に対応する。",
-        "利点: ポリシーを宣言的なコードとしてレビュー・テスト・配布できる。複数のサービスで同じ判定ロジックを使える。",
-        "決定は許可 / 拒否だけでなく、構造化された出力にもできる。"
-      ],
-      "sources": [
-        { "title": "Open Policy Agent Documentation", "url": "https://www.openpolicyagent.org/docs" }
-      ],
-      "quiz": [
-        { "q": "認可ロジックをポリシーエンジンに切り出すと、どんな利点がある?", "a": "判定を各サービスのコードから分離し、ポリシーをコードとしてレビュー・テスト・配布できる。複数サービスで同じ判定を共有でき、変更の影響範囲も把握しやすい。", "choices": ["判定を分離し、ポリシーをレビュー・配布できる", "判定がコード内の分岐になり処理が速くなる", "ポリシーの強制が不要になり実装が減る", "認証が不要になりログイン画面を省ける"] }
-      ]
-    },
-    {
-      "id": "engines-2",
-      "chapter": "engines",
-      "text": "OPA のポリシーは **Rego** で書く。落とし穴: ルールが成立しないと、結果は `false` ではなく **undefined**。\n\n```\ndefault allow := false\n```\n\nで、デフォルト拒否を明示する。",
-      "thread": [
-        "Rego は Datalog に着想を得た宣言的言語で、JSON のような構造化文書を扱えるよう拡張されている。",
-        "公式ドキュメントによれば、`default` は、同名のルールがすべて undefined のときに使われる値を決める。また、undefined な値を参照する式も undefined になり、`!=` による比較も含まれる。",
-        "入力は `input`、OPA が保持するデータは `data` で参照する。呼び出し側が undefined をどう扱うか (拒否に倒すか) も、デフォルト拒否の観点で確認が要る。"
-      ],
-      "sources": [
-        { "title": "OPA Policy Language (Rego)", "url": "https://www.openpolicyagent.org/docs/policy-language" }
-      ],
-      "quiz": [
-        { "q": "Rego で `default allow := false` を書かないと、条件に合わないとき `allow` はどうなる?", "a": "false ではなく undefined になる。undefined を呼び出し側が許可と取り違えると危険なので、デフォルト拒否を明示する。", "choices": ["false ではなく undefined になる", "false になり自動でデフォルト拒否される", "true になって許可される", "エラーになり OPA が停止する"] }
-      ]
-    },
-    {
-      "id": "engines-3",
-      "chapter": "engines",
-      "text": "**Cedar** (AWS のポリシー言語) は、リクエストを principal / action / resource / context で捉える。\n\nポリシーは `permit` か `forbid` で始まる。\n\n```\npermit (\n  principal in Group::\"janeFriends\",\n  action == Action::\"ViewPhoto\",\n  resource in Album::\"janeTrips\"\n);\n```",
-      "thread": [
-        "context は、リクエストごとの一時的な情報 (リクエスト元 IP、MFA の有無など)。",
-        "評価規則: 特定の `permit` がなければ **デフォルトで拒否**。さらに、`permit` が成立していても、成立した `forbid` が 1 つでもあれば **拒否が勝つ**。エラーになったポリシーは判定に含まれずスキップされる。",
-        "ポリシーの並び順に結果が依存しないので、ポリシーを追加しても既存の挙動が順序で変わらず、理解しやすい。"
-      ],
-      "sources": [
-        { "title": "Cedar Policy Language: Terminology", "url": "https://docs.cedarpolicy.com/overview/terminology.html" },
-        { "title": "Cedar Policy Language: Authorization", "url": "https://docs.cedarpolicy.com/auth/authorization.html" }
-      ],
-      "quiz": [
-        { "q": "Cedar で `permit` ポリシーが成立し、同時に `forbid` ポリシーも成立したら結果は?", "a": "拒否 (Deny)。成立した forbid が permit を上書きする。何も permit がなければデフォルトで拒否になる。", "choices": ["拒否される", "許可される", "先に書いたほうが勝つ", "エラーになり判定されない"] },
-        { "q": "Cedar の「forbid が勝つ」規則は、ポリシー運用でどう役立つ?", "a": "「このユーザーには何があっても許さない」といった例外を forbid で書いておけば、他の permit をいくら足しても破られない。ガードレールを独立に定義できる。", "choices": ["例外を forbid で定め、permit を足しても破られない", "permit の数を減らして評価時間を短縮できる", "ポリシーの並び順で優先度を細かく制御できる", "forbid を書くとデフォルトが許可に切り替わる"] }
-      ]
-    },
-    {
-      "id": "tenant-1",
-      "chapter": "tenant",
-      "text": "**IDOR** (Insecure Direct Object Reference) / **BOLA** (Broken Object Level Authorization): URL やボディの ID を書き換えるだけで、他人のオブジェクトにアクセスできてしまう脆弱性。\n\n原因は、ID を受け取る箇所で「このユーザーがこのオブジェクトを操作してよいか」を確認していないこと。",
-      "thread": [
-        "OWASP API Security Top 10 (2023) は BOLA を API1 に挙げる。ID を受け取って対象を操作するすべてのエンドポイントで、ログイン中のユーザーが操作権限を持つか検査すべきとしている。",
-        "セッションのユーザー ID とリクエストの ID を比べるだけでは不十分とも指摘している。",
-        "これは「機能レベル」(この API を呼んでよいか) の認可とは別の層で、「オブジェクトレベル」(この 1 件に触れてよいか) の確認が要る。"
-      ],
-      "sources": [
-        { "title": "OWASP API Security Top 10 2023: API1 Broken Object Level Authorization", "url": "https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization" },
-        { "title": "OWASP Authorization Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html" }
-      ],
-      "quiz": [
-        { "q": "「この API は一般ユーザーも呼べる」という機能レベルの認可があっても、IDOR が起きるのはなぜ?", "a": "機能レベルの認可は「API を呼んでよいか」だけで、「指定された 1 件のオブジェクトに触れてよいか」は別。後者を ID ごとに確認していなければ、他人の ID を指定して操作できる。", "choices": ["機能レベルは「呼んでよいか」で、1 件への権限は別だから", "機能レベルの認可が IDOR を自動で防ぐから", "オブジェクトに触れる権限は機能レベルに含まれるから", "IDOR は認証を省略した API にしか起きないから"] }
-      ]
-    },
-    {
-      "id": "tenant-2",
-      "chapter": "tenant",
-      "text": "IDOR 対策として「ID を推測しにくくする」(連番をやめて UUID にする) のは **補助にすぎない**。\n\n認可検査の代わりにはならない。ID は URL やログ、共有リンクから漏れうる。",
-      "thread": [
-        "OWASP は、予測しにくい値を ID にすることを推奨しつつ、それは検査の代わりではなく、ユーザーのポリシーと階層に基づく認可の仕組みを実装し、クライアント入力でレコードにアクセスするすべての関数で検査するよう求めている。",
-        "OWASP の Authorization Cheat Sheet も、ID を隠す・ランダム化するだけでは、リクエストごとのオブジェクト単位の検査の代わりにならないとしている。",
-        "最後は、認可のテストを書き、そのテストが落ちる変更はデプロイしない、という運用で担保する。"
-      ],
-      "sources": [
-        { "title": "OWASP API Security Top 10 2023: API1 Broken Object Level Authorization", "url": "https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization" },
-        { "title": "OWASP Authorization Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html" }
-      ],
-      "quiz": [
-        { "q": "連番 ID を UUID に替えれば IDOR は解消する?", "a": "解消しない。UUID は推測を難しくするだけで、ID が漏れた (共有リンク、ログ、他の API のレスポンスなど) 場合は他人のオブジェクトにアクセスできてしまう。リクエストごとのオブジェクト単位の認可検査が本質。", "choices": ["解消しない。ID が漏れれば他人のオブジェクトに届く", "解消する。UUID は推測できず漏れても使えないから", "解消する。ただし URL を非公開にした場合に限る", "解消しない。UUID は連番より推測しやすいから"] }
-      ]
-    },
-    {
-      "id": "tenant-3",
-      "chapter": "tenant",
-      "text": "マルチテナントでは、テナント境界が最重要の認可境界。\n\n**テナント ID は選択子にすぎない**。ヘッダーやパラメータで来たテナント ID を、認可の根拠にしてはいけない。",
-      "thread": [
-        "OWASP の Multi-Tenant Security Cheat Sheet は、クライアントが渡すテナント ID は選択子としてのみ扱い、認証済みの主体がそのテナントで動作してよいかを、検証済みのクレームと現在のメンバーシップから確認する、としている。どちらかが欠けたら閉じる (fail closed)。",
-        "検索には必ずテナントのスコープを含める。他テナントのオブジェクトには、存在を悟らせないよう 404 を返す。キャッシュのキーにもテナント ID を含める。",
-        "DB の分離方式 (別 DB、別スキーマ、共有テーブル + 行レベルセキュリティ) は、要件・コンプライアンス・運用の複雑さで選ぶ。RLS を使うなら、通常のリクエストに superuser や BYPASSRLS のロールを使わない。ORM のフィルタは多層防御であり、完全な境界ではない。"
-      ],
-      "sources": [
-        { "title": "OWASP Multi-Tenant Security Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html" }
-      ],
-      "quiz": [
-        { "q": "リクエストヘッダーの `X-Tenant-Id` をそのまま信用して検索条件に使うと、何が起きうる?", "a": "他テナントの ID を指定するだけで、そのテナントのデータを読み書きできる。ヘッダーは選択子にすぎず、認証済みの主体がそのテナントに所属しているかを別途確認する必要がある。", "choices": ["他テナントの ID を指定すれば、そのデータに届く", "ヘッダの値が長すぎて検索が失敗する", "全テナントのデータが自動で暗号化される", "ヘッダが無視されて常に自分のデータになる"] },
-        { "q": "他テナントのオブジェクトにアクセスされたとき、403 でなく 404 を返す理由は?", "a": "403 だと「そのオブジェクトは存在するが権限がない」と伝わり、存在を教えてしまう。404 なら存在の有無を隠せる。", "choices": ["403 は他テナントのオブジェクトの存在を教えてしまうから", "404 のほうがブラウザの表示が速いから", "403 は認証が必要なときにしか使えないから", "404 のほうがログが少なく済むから"] }
-      ]
-    },
-    {
-      "id": "oauth-1",
-      "chapter": "oauth",
-      "text": "OAuth のスコープは、ユーザーが **クライアントに委ねた範囲の上限**。ユーザーの権限そのものではない。\n\nアプリ内の権限と、委ねたスコープの **両方** を満たしたときだけ操作できる、と考える。",
-      "thread": [
-        "RFC 6749 は、アクセストークンの抽象化により、トークンの権限を、取得に使った認可グラントより制限的にできるとしている。スコープは、リソースオーナーがクライアントに与えた特定の範囲・期間を表す。",
-        "例: `calendar.read` スコープのトークンを持つアプリでも、ユーザー本人が見られないカレンダーまで読めるわけではない。スコープはユーザーの権限を拡張しない。",
-        "逆に、ユーザーが管理者でも、`read` スコープだけ委ねたクライアントは書き込めない。実効の権限は、ユーザーの権限とスコープの共通部分。"
-      ],
-      "sources": [
-        { "title": "RFC 6749 The OAuth 2.0 Authorization Framework", "url": "https://www.rfc-editor.org/rfc/rfc6749" }
-      ],
-      "quiz": [
-        { "q": "ユーザーが管理者で、クライアントのトークンのスコープが `read` だけのとき、そのクライアントはデータを書き込める?", "a": "書き込めない。スコープはユーザーがクライアントに委ねた範囲の上限なので、実効の権限はユーザーの権限とスコープの共通部分になる。", "choices": ["書き込めない。実効は権限とスコープの共通部分", "書き込める。ユーザーが管理者だから", "書き込める。スコープはユーザー権限を上書きするから", "書き込めない。管理者は認可サーバーで拒否されるから"] },
-        { "q": "スコープがあるのに、リソースサーバーがユーザーのアプリ内権限も確認する必要があるのはなぜ?", "a": "スコープは「クライアントに委ねた上限」にすぎず、ユーザーが対象オブジェクトに権限を持つことは保証しない。確認しないと、スコープさえあれば他人のデータに届いてしまう。", "choices": ["スコープは上限で、対象への権限は保証しないから", "スコープはユーザーの権限そのものを表すから", "スコープがあればアプリ内の権限は自動で付与されるから", "スコープは有効期限が切れると権限だけが残るから"] }
-      ]
-    },
-    {
-      "id": "oauth-2",
-      "chapter": "oauth",
-      "text": "スコープは粗い。「`payments` スコープ」では、どの口座から、いくら、誰に払うのかを表せない。\n\nそのため、委任の内容を構造化して表す **Rich Authorization Requests (RAR, RFC 9396)** がある。",
-      "thread": [
-        "RFC 9396 は `authorization_details` パラメータを定義する。JSON オブジェクトの配列で、各オブジェクトが 1 種類のアクセスを表す。",
-        "各オブジェクトには必須の `type` があり、型ごとに使えるフィールドが決まる。共通フィールドとして `locations`、`actions`、`datatypes`、`identifier`、`privileges` が例示されている。",
-        "RFC の例は決済で、`type: payment_initiation` に、`instructedAmount` (金額と通貨) や `creditorName`、`creditorAccount` を含む。認可サーバーはこの詳細をユーザーに見せて同意を求める。"
-      ],
-      "sources": [
-        { "title": "RFC 9396 OAuth 2.0 Rich Authorization Requests", "url": "https://www.rfc-editor.org/rfc/rfc9396" }
-      ],
-      "quiz": [
-        { "q": "スコープ (文字列のリスト) では表せず、RAR なら表せるのはどんな要件?", "a": "特定の金額・振込先・個別ファイルなど、構造化された条件を伴う細かい委任。authorization_details の JSON でこれらを表し、同意画面でユーザーに具体的に示せる。", "choices": ["特定の金額や振込先など、構造化された条件を伴う委任", "ユーザーの本人確認をより強くすること", "アクセストークンの有効期限を延ばすこと", "クライアント認証をパスワードにすること"] }
-      ]
-    },
-    {
-      "id": "oauth-3",
-      "chapter": "oauth",
-      "text": "RAR を使っても、リソースサーバーの責任は変わらない。トークンが細かい権限を運んでも、**ユーザーが本当にその対象に権限を持つか** は、アプリ側で確認する。",
-      "thread": [
-        "RFC 9396 では、認可サーバーはトークンに割り当てた `authorization_details` を、JWT のクレームやトークンイントロスペクションでリソースサーバーに伝える。リソースサーバーはそれを判定に使う。",
-        "RFC は、1 つの API では、スコープと `authorization_details` のどちらかの形式に統一するのを推奨している。両方を使うと、判定が複雑になる。",
-        "トークンの中身は「委任された範囲」の情報であり、アプリ内の最新の権限 (剥奪されたかどうか等) とは別物。この 2 つを混ぜないのが設計の要点。"
-      ],
-      "sources": [
-        { "title": "RFC 9396 OAuth 2.0 Rich Authorization Requests", "url": "https://www.rfc-editor.org/rfc/rfc9396" }
-      ],
-      "quiz": [
-        { "q": "RAR のトークンが `identifier` で特定のドキュメントを指していても、リソースサーバーが追加で確認すべきことは?", "a": "そのユーザーが今もそのドキュメントに権限を持つか。トークンは委任された範囲を示すだけで、ユーザーの現在のアプリ内権限 (剥奪の有無など) は別に判定する必要がある。", "choices": ["そのユーザーが今もその対象に権限を持つか", "トークンの署名アルゴリズムが RS256 か", "トークンが identifier を含んでいるか", "追加の確認は不要で、トークンを信頼してよい"] }
-      ]
-    },
-    {
-      "id": "oauth-4",
-      "chapter": "oauth",
-      "text": "スコープ設計のコツは、**操作の種類とリソースの種類を表す単位で、必要最小限を要求する**こと。\n\n「全部入り」の `admin` スコープは、クライアントの侵害時の被害を最大化する。",
-      "thread": [
-        "RFC 6749 では、認可サーバーはクライアントが要求したスコープを、ポリシーやリソースオーナーの指示で、全部または一部無視してよい。実際に付与したスコープが要求と違う場合は、`scope` レスポンスパラメータで必ず知らせる。",
-        "だからクライアントは、付与されたスコープが要求より狭い可能性を前提に実装し、足りなければ機能を縮退させる。",
-        "リソースサーバー側も、スコープの検査は、アプリ内の権限判定とは別の、最初の関門と位置づけると整理しやすい。"
-      ],
-      "sources": [
-        { "title": "RFC 6749 The OAuth 2.0 Authorization Framework", "url": "https://www.rfc-editor.org/rfc/rfc6749#section-3.3" }
-      ],
-      "quiz": [
-        { "q": "クライアントが要求したスコープと、実際に発行されるスコープが食い違うことはある?", "a": "ある。認可サーバーは要求スコープを全部または一部無視でき、違う場合は scope レスポンスパラメータで実際の付与を知らせる必要がある。クライアントは狭い付与を前提に実装する。", "choices": ["ある。要求の一部を無視でき、違うときは scope で知らせる", "ない。要求したスコープが必ずそのまま発行される", "ある。ただし認可サーバーは黙って変更する", "ない。足りなければ発行自体が失敗する"] }
-      ]
-    },
-    {
-      "id": "service-1",
-      "chapter": "service",
-      "text": "サービス間の認可の前提は、呼び出し元ワークロードを **確実に識別する** こと。IP アドレスや「内部ネットワークだから信用」では弱い。\n\n**SPIFFE** は、ワークロードに識別子と証明書を与える仕様。",
-      "thread": [
-        "**SPIFFE ID** は `spiffe://<trust domain>/<workload identifier>` 形式の URI。例: `spiffe://acme.com/billing/payments`。",
-        "**SVID** は、ワークロードが身元を証明する文書。X.509 証明書の X.509-SVID と、JWT の JWT-SVID がある。公式ドキュメントは、トークンはリプレイ攻撃に弱いので、可能なら X.509-SVID を推奨している。L7 プロキシやロードバランサーを挟む場合は JWT-SVID が有用。",
-        "**Workload API** は、ワークロードに SPIFFE ID、秘密鍵、短命の証明書、トラストバンドルを提供し、鍵は自動でローテーションされる。"
-      ],
-      "sources": [
-        { "title": "SPIFFE Concepts", "url": "https://spiffe.io/docs/latest/spiffe-about/spiffe-concepts/" }
-      ],
-      "quiz": [
-        { "q": "X.509-SVID と JWT-SVID のうち、SPIFFE が可能なら X.509-SVID を推奨するのはなぜ?", "a": "トークン (JWT-SVID) はリプレイ攻撃に弱いため。ただし L7 プロキシやロードバランサーが間に入る場合は JWT-SVID が使いやすい。", "choices": ["トークンはリプレイに弱いから", "X.509 のほうがトークンより短命でないから", "JWT-SVID は署名を持たないから", "X.509-SVID は L7 プロキシ越しでも使いやすいから"] },
-        { "q": "SPIFFE ID は何を表す識別子で、どんな形式?", "a": "信頼ドメイン内のワークロードを一意に識別する識別子で、`spiffe://<trust domain>/<workload identifier>` 形式の URI。", "choices": ["信頼ドメイン内のワークロードを一意に識別する URI", "ユーザーを識別する URL 形式のアカウント名", "ワークロードの IP アドレスとポート番号", "証明書を発行する認証局の名前"] }
-      ]
-    },
-    {
-      "id": "service-2",
-      "chapter": "service",
-      "text": "サービス A がユーザーの代わりにサービス B を呼ぶとき、A が受けたトークンをそのまま B に流すと、権限や宛先が広すぎる。\n\n**トークン交換** (RFC 8693) で、B 向けのトークンに替える。",
-      "thread": [
-        "トークンエンドポイントに `grant_type=urn:ietf:params:oauth:grant-type:token-exchange` で、`subject_token` とその種別を送る。必要なら `actor_token`、宛先を示す `resource` / `audience`、`scope`、`requested_token_type` も付ける。",
-        "宛先とスコープを絞って発行できるので、トークンが流出しても使える範囲を狭められる。",
-        "認可サーバーは、2 つのトークンをそれぞれ検証する。ただし、交換しても元のトークンが無効になるわけではない。"
-      ],
-      "sources": [
-        { "title": "RFC 8693 OAuth 2.0 Token Exchange", "url": "https://www.rfc-editor.org/rfc/rfc8693" }
-      ],
-      "quiz": [
-        { "q": "ユーザーのトークンをそのまま下流サービスに転送するより、トークン交換が安全なのはなぜ?", "a": "交換では下流サービス向けに宛先 (audience / resource) とスコープを絞った新しいトークンを発行できる。転送だと、権限や宛先が広いトークンが別サービスに渡り、流出時の被害も広がる。", "choices": ["下流向けに宛先とスコープを絞ったトークンを発行できるから", "元のトークンが交換後に自動で無効化されるから", "交換するとトークンが暗号化されて流出しないから", "転送だとトークンの署名が壊れるから"] }
-      ]
-    },
-    {
-      "id": "service-3",
-      "chapter": "service",
-      "text": "トークン交換には 2 つの意味がある。\n\n- **偽装 (impersonation)**: 実行者が主体の権限を持ち、区別できない\n- **委任 (delegation)**: 実行者は自分の身元を保ったまま、主体の代理として動く\n\n監査と最小権限の観点では、委任が望ましい場面が多い。",
-      "thread": [
-        "RFC 8693 では、`subject_token` だけなら偽装、`actor_token` も付けると委任を表せる。",
-        "委任のトークンには `act` クレームで現在の実行者を載せる。入れ子の `act` は委任の連鎖を表すが、アクセス制御の判定に使うのは最上位のクレームと現在の実行者だけで、過去の実行者は参考情報。",
-        "`may_act` は、主体のトークンに、誰が主体に代わって動いてよいかを示すクレーム。認可サーバーが、委任を許すかの判断に使える。"
-      ],
-      "sources": [
-        { "title": "RFC 8693 OAuth 2.0 Token Exchange", "url": "https://www.rfc-editor.org/rfc/rfc8693" }
-      ],
-      "quiz": [
-        { "q": "偽装と委任で、監査ログに残る情報はどう違う?", "a": "偽装では実行者が主体と区別できず、誰が実際に動いたか追えない。委任では act クレームなどで実行者の身元も残るため、「誰が誰の代わりに実行したか」を監査できる。", "choices": ["偽装は実行者を区別できず、委任は実行者も残る", "偽装は実行者が残り、委任は区別できない", "どちらも監査ログの内容は同じ", "委任では主体の身元が記録されない"] },
-        { "q": "`act` が入れ子になっているとき、認可判定に使うのはどの部分?", "a": "最上位のクレームと現在の実行者 (最外の act) だけ。過去の実行者は参考情報で、判定には使わない。", "choices": ["最上位の claim と現在の実行者 (最外の act)", "最も内側の act にいる最初の実行者だけ", "入れ子になった全ての実行者の権限の合算", "どの act クレームも判定には一切使わない"] }
-      ]
-    },
-    {
-      "id": "service-4",
-      "chapter": "service",
-      "text": "認可は作って終わりではない。**監査ログ**に、認可の失敗と権限の変更を残す。\n\n攻撃の兆候は認可失敗の連続に出るし、事故後の調査では「誰が、いつ、何の権限を付けたか」が必要になる。",
-      "thread": [
-        "OWASP Logging Cheat Sheet は、可能な限り常に記録すべきイベントに、認可 (アクセス制御) の失敗、ユーザー管理操作 (ユーザーの追加・削除、権限の変更)、管理者権限の使用、共有アカウントや break-glass アカウントの利用を挙げる。",
-        "一方、アクセストークン、セッション ID、パスワード、鍵などは、ログにそのまま記録しない (除去・マスク・ハッシュなどにする)。",
-        "ログは取るだけでなく、見る仕組み (アラート、定期レビュー) まで設計して初めて役に立つ。"
-      ],
-      "sources": [
-        { "title": "OWASP Logging Cheat Sheet", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html" }
-      ],
-      "quiz": [
-        { "q": "認可に関して、監査ログに最低限残すべきイベントは?", "a": "認可 (アクセス制御) の失敗と、権限の変更を含むユーザー管理操作。管理者権限の使用や break-glass アカウントの利用も記録する。ただしトークンなどの秘密は、そのまま記録しない。", "choices": ["認可の失敗と、権限変更を含むユーザー管理操作", "成功したログインの全リクエストボディ", "アクセストークンの全文とセッション ID", "認可に成功したリクエストの件数だけ"] }
-      ]
-    },
-    {
-      "id": "service-5",
-      "chapter": "service",
-      "text": "権限は放っておくと **蓄積する**。異動しても前の部署の権限が残り、プロジェクトが終わっても付与が残る。\n\n対策が、定期的な **権限の棚卸し** (access review)。",
-      "thread": [
-        "NIST SP 800-162 は、ACL について、アクセスを外し忘れると、ユーザーが権限を蓄積していくと述べている。ロールでも、割り当てが残れば同じことが起きる。",
-        "棚卸しの観点: 退職・異動者の権限は残っていないか。使われていない権限・ロール・サービスアカウントはないか。管理者ロールの保有者は妥当か。",
-        "権限の付与を、期限付きや申請ベースにしておくと、棚卸しの手間が減り、最小権限も維持しやすい。"
-      ],
-      "sources": [
-        { "title": "NIST SP 800-162 Guide to Attribute Based Access Control (ABAC)", "url": "https://nvlpubs.nist.gov/nistpubs/specialpublications/NIST.SP.800-162.pdf" },
-        { "title": "NIST CSRC Glossary: least privilege", "url": "https://csrc.nist.gov/glossary/term/least_privilege" }
-      ],
-      "quiz": [
-        { "q": "権限の棚卸しが必要になる根本の理由は?", "a": "付与は意識的に行われるが、取り消しは忘れられやすく、異動・退職・案件終了後も権限が残って蓄積するから。放置すると最小権限が崩れる。", "choices": ["付与は意識的だが取り消しは忘れられ権限が残るから", "付与した権限は一定期間で必ず自動失効するから", "ロールを使えば権限は蓄積しないから", "サービスアカウントだけが蓄積するから"] },
-        { "q": "棚卸しの負担を減らす設計上の工夫は?", "a": "権限の付与を期限付きにする、申請・承認ベースにする、といった形で、取り消し漏れが自然に起きない仕組みにする。", "choices": ["権限の付与を期限付きや申請・承認ベースにする", "権限を一度付与したら変更不可にする", "付与の記録を残さず管理を簡略にする", "全員に同じ権限を与えて差異をなくす"] }
-      ]
+     "q": "デフォルト拒否が安全側に働く理由は？",
+     "a": "書き漏れた場合に失敗しても安全な側へ倒れる。速度や運用の手間の話ではない。",
+     "choices": [
+      "ルールの書き忘れが、許可ではなく拒否になるため",
+      "拒否のほうが、処理が速いため",
+      "利用者が、権限の申請をしなくて済むため",
+      "管理者が、ルールを書かなくてよくなるため"
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "concepts-2",
+   "chapter": "concepts",
+   "status": "draft",
+   "text": "認可の構成要素は 4 つ。PDP (Policy Decision Point) が許可・拒否を判断し、PEP (Policy Enforcement Point) がその判断を強制する。PAP (Policy Administration Point) がポリシーを管理し、PIP (Policy Information Point) が判断に使う属性を提供する。",
+   "thread": [
+    "判断と強制を分けるのは、ポリシーの変更をアプリのコードの変更にしないため",
+    "NIST SP 800-162 は、これらを分散して置いても、集中させて置いてもよいとする",
+    "API の場合、PEP はたいていゲートウェイやアプリの入口、PDP はポリシーエンジンや自前の判断関数"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-162",
+     "url": "https://doi.org/10.6028/NIST.SP.800-162",
+     "note": "PDP・PEP・PIP・PAP の役割"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "判断された結果を実際に強制する部品は？",
+     "a": "強制は PEP。判断は PDP、ポリシーの管理は PAP、属性の提供は PIP。",
+     "choices": [
+      "PEP (Policy Enforcement Point)",
+      "PDP (Policy Decision Point)",
+      "PAP (Policy Administration Point)",
+      "PIP (Policy Information Point)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "concepts-3",
+   "chapter": "concepts",
+   "status": "draft",
+   "text": "認可は、信頼できるサーバー側の層で強制する。OWASP ASVS 5.0 の V8 は、機能単位 (8.2.1) とデータ単位 (8.2.2) の認可を求め、信頼できるサービス層での強制 (8.3.1) と、権限の変更が即座に反映されること (8.3.2) も要求する。",
+   "thread": [
+    "画面でボタンを隠すだけでは認可にならない。API を直接呼べるため",
+    "自己完結型のトークンに権限を持たせると、変更が反映されるまでに時間差が出る。ASVS はこの点を問う",
+    "ASVS には、認可ルールの文書化の要求 (8.1.x) もある"
+   ],
+   "sources": [
+    {
+     "title": "OWASP ASVS 5.0 V8 Authorization",
+     "url": "https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md",
+     "note": "機能・データ単位の認可、サービス層での強制"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "認可の強制場所として適切なものは？",
+     "a": "認可はサーバー側で強制する。画面の制御や URL の秘匿は、API の直接呼び出しを防げない。",
+     "choices": [
+      "信頼できるサーバー側のサービス層",
+      "ブラウザーでボタンを隠す処理",
+      "クライアントアプリ内の分岐",
+      "URL を推測されにくくすること"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "models-1",
+   "chapter": "models",
+   "status": "draft",
+   "text": "ACL (アクセス制御リスト) は、オブジェクトごとに「誰が何をできるか」を持つ。単純だが、静的で、権限が積み上がりやすい。NIST SP 800-162 は、ACL (IBAC) の弱点として、利用者ごとの設定と権限の蓄積を挙げる。",
+   "thread": [
+    "利用者とオブジェクトが増えると、設定の数がその掛け算で増える",
+    "退職や異動のときに、どこに権限が残っているかを探しにくい",
+    "一方で、1 つのオブジェクトの共有範囲が一目で分かるのは利点"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-162",
+     "url": "https://doi.org/10.6028/NIST.SP.800-162",
+     "note": "ACL の特徴と限界"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ACL の弱点として挙げられるものは？",
+     "a": "個別設定で権限が積み上がる。属性やグラフの利用は ABAC や ReBAC の特徴。",
+     "choices": [
+      "利用者ごとの設定が増え、権限が蓄積しやすい",
+      "判断に、外部の属性が必須になる",
+      "関係のグラフを辿る必要がある",
+      "役割の爆発が、必ず起きる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "models-2",
+   "chapter": "models",
+   "status": "draft",
+   "text": "RBAC (ロールベースのアクセス制御) は、権限を役割 (ロール) にまとめ、利用者に役割を割り当てる。NIST の RBAC モデルは ANSI/INCITS 359 として標準化された。管理しやすい一方、細かい条件を表すためにロールが増える (ロールの爆発)。",
+   "thread": [
+    "NIST SP 800-162 は、ロールを「利用者の属性の 1 つ」と位置づけ、RBAC を ABAC の特殊な場合とみなす",
+    "OWASP は、ロールの爆発・マルチテナント・細かいロジックを理由に、RBAC より ABAC や ReBAC を勧める (OWASP の立場)",
+    "「部署 A の自分の案件だけ」のような条件は、ロールだけでは表しにくい"
+   ],
+   "sources": [
+    {
+     "title": "NIST RBAC",
+     "url": "https://csrc.nist.gov/projects/role-based-access-control",
+     "note": "標準化 (ANSI/INCITS 359) の経緯"
+    },
+    {
+     "title": "OWASP Authorization Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+     "note": "RBAC の限界と ABAC / ReBAC の推奨"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RBAC の限界として挙げられるものは？",
+     "a": "条件ごとにロールを作ると爆発する。RBAC は ANSI/INCITS 359 として標準化されている。",
+     "choices": [
+      "細かい条件を表すためにロールが増える",
+      "ロールを、利用者に割り当てられない",
+      "属性を、一切使えない",
+      "標準化されていない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "models-3",
+   "chapter": "models",
+   "status": "draft",
+   "text": "ABAC (属性ベースのアクセス制御) は、主体・対象・環境の属性とポリシーで判断する。NIST SP 800-162 は、個々の利用者やオブジェクトを参照せずにポリシーを作れる点を利点とし、ACL と RBAC は ABAC の特殊な場合だと述べる。",
+   "thread": [
+    "例: 「同じ部署で、かつ就業時間内なら閲覧可」を、属性の比較で書く",
+    "柔軟だが、属性の供給元 (PIP) の品質と、ポリシーの理解しやすさが課題になる",
+    "次の章で扱う ReBAC は、属性の代わりに「関係」を軸にする"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-162",
+     "url": "https://doi.org/10.6028/NIST.SP.800-162",
+     "note": "ABAC の定義、ACL・RBAC との関係"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ABAC が判断に使うものは？",
+     "a": "属性とポリシーで判断する。許可リストは ACL、役割は RBAC。",
+     "choices": [
+      "主体・対象・環境の属性と、ポリシー",
+      "オブジェクトごとの許可リストだけ",
+      "利用者に割り当てた役割だけ",
+      "利用者の IP アドレスだけ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "models-4",
+   "chapter": "models",
+   "status": "draft",
+   "text": "ケイパビリティ (capability) は、アクセス権の「チケット」を持つ者が使える、という方式。ACL が対象側に許可を持つのに対し、ケイパビリティは主体側が権限を持ち運ぶ。Saltzer と Schroeder は、検証が簡単な反面、取り消しと伝播の制御が難しいと述べる。",
+   "thread": [
+    "持っていれば有効なので、検証は単純で効率がよい",
+    "渡した権限の取り消しが難しく、受け取った人が他者へ複製することも防ぎにくい",
+    "署名付き URL や、権限を持つトークンも、同じ考え方に近い"
+   ],
+   "sources": [
+    {
+     "title": "Saltzer and Schroeder, Descriptors",
+     "url": "https://web.mit.edu/Saltzer/www/publications/protection/Descriptors.html",
+     "note": "ケイパビリティと ACL の説明、取り消しと伝播の課題"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ケイパビリティ方式の課題として挙げられるものは？",
+     "a": "持っていれば有効という性質のため、取り消しと複製の制御が難しい。検証は単純で効率がよい。",
+     "choices": [
+      "渡した権限の取り消しと、複製の制御が難しい",
+      "検証に、毎回リスト全体の探索が必要になる",
+      "主体が、権限を持てない",
+      "オブジェクトごとに、許可リストが必須になる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rebac-1",
+   "chapter": "rebac",
+   "status": "draft",
+   "text": "ReBAC (関係ベースのアクセス制御) は、「誰がどのオブジェクトとどんな関係か」を保存して判断する。Google の Zanzibar 論文は、関係を `オブジェクト#関係@利用者` のタプルで表し、グループは userset (集合) として扱う。",
+   "thread": [
+    "例: `doc:readme#owner@10` は、利用者 10 が doc:readme の owner であることを表す",
+    "`doc:readme#viewer@group:eng#member` は、eng グループの member 全員を viewer にする",
+    "フォルダの親子関係も同じタプルで表し、「親の viewer は子の viewer」のような導出規則を設定で書ける",
+    "Zanzibar は、Calendar、Cloud、Drive、Maps、Photos、YouTube などで使われていると論文は述べる"
+   ],
+   "sources": [
+    {
+     "title": "Zanzibar: Google's Consistent, Global Authorization System",
+     "url": "https://www.usenix.org/conference/atc19/presentation/pang",
+     "note": "タプル、userset、導出規則"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Zanzibar のタプルが表すものは？",
+     "a": "タプルは `オブジェクト#関係@利用者`。ロールのみを表すものではなく、グループやフォルダの関係も同じ形で表せる。",
+     "choices": [
+      "オブジェクトと利用者 (または集合) の関係",
+      "利用者のパスワードと、ハッシュ値",
+      "リクエストの、HTTP メソッドと URL",
+      "利用者が持つ、ロールの一覧のみ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rebac-2",
+   "chapter": "rebac",
+   "status": "draft",
+   "text": "SpiceDB は、スキーマで definition (型)、relation (関係)、permission (権限) を定義する。permission は `+` (和)、`&` (積)、`-` (差)、`->` (矢印: 関係をたどる) で組み立てる。例: `permission read = reader + parent_folder->read`。",
+   "thread": [
+    "矢印 `->` は、親フォルダの read を引き継ぐような「たどる」処理を表す",
+    "注意: 和は積と差より優先される。式の見た目と評価順が異なる場合がある",
+    "permission は計算される値なので、relationship として直接書き込めない",
+    "OpenFGA も同様に、type・relation・object・user とタプル、認可モデルで表す"
+   ],
+   "sources": [
+    {
+     "title": "SpiceDB Schema",
+     "url": "https://authzed.com/docs/spicedb/concepts/schema",
+     "note": "definition・relation・permission と演算子"
+    },
+    {
+     "title": "OpenFGA Concepts",
+     "url": "https://openfga.dev/docs/concepts",
+     "note": "type・relation・tuple・認可モデル"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SpiceDB の permission を直接書き込めない理由は？",
+     "a": "保存するのは relationship で、permission は関係から計算される。",
+     "choices": [
+      "関係から計算される値で、保存されるのは relationship のため",
+      "permission は、読み取り専用のファイルのため",
+      "管理者以外が書き込めないため",
+      "relation より、優先度が低いため"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "rebac-3",
+   "chapter": "rebac",
+   "status": "draft",
+   "text": "Zanzibar が扱う難所に new enemy 問題がある。権限を外した直後の変更前のデータを読み、元の権限で新しいコンテンツを見られてしまう問題。論文は zookie (整合性トークン) と、Spanner による外部整合性、スナップショット読み取りで対処する。",
+   "thread": [
+    "OpenFGA は整合性モードを選べる。MINIMIZE_LATENCY が既定で、HIGHER_CONSISTENCY はキャッシュを使わない",
+    "整合性を強くするほど遅くなる。判断の重要度に応じて選ぶ",
+    "速さと新しさのトレードオフは、認可を外部サービスに出す設計で必ず考える点"
+   ],
+   "sources": [
+    {
+     "title": "Zanzibar: Google's Consistent, Global Authorization System",
+     "url": "https://www.usenix.org/conference/atc19/presentation/pang",
+     "note": "new enemy 問題、zookie"
+    },
+    {
+     "title": "OpenFGA Consistency",
+     "url": "https://openfga.dev/docs/interacting/consistency",
+     "note": "整合性モード"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "new enemy 問題の説明として正しいものは？",
+     "a": "権限の変更の順序と判断の新しさの問題。zookie などで対処する。",
+     "choices": [
+      "権限を外した直後でも、古い状態で判断されてしまう",
+      "同じタプルが、重複して保存される",
+      "ロールの数が、爆発的に増える",
+      "スキーマの記述が、複雑になる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "policy-engines-1",
+   "chapter": "policy-engines",
+   "status": "draft",
+   "text": "OPA (Open Policy Agent) は、ポリシーの判断をアプリから切り離す。アプリが構造化された入力 (input) を渡して問い合わせ、OPA が判断を返す。判断は許可・拒否に限らず任意の構造化データにでき、ポリシーは Rego で書く。",
+   "thread": [
+    "強制するのはアプリ側 (PEP)。OPA は判断だけを担う (PDP)",
+    "ポリシーを再デプロイなしで更新しやすい",
+    "注意: Rego では、条件が成立しない場合は「偽」ではなく「未定義」になる"
+   ],
+   "sources": [
+    {
+     "title": "OPA Documentation",
+     "url": "https://www.openpolicyagent.org/docs",
+     "note": "判断と強制の分離、構造化された入力と出力"
+    },
+    {
+     "title": "OPA Policy Language",
+     "url": "https://www.openpolicyagent.org/docs/policy-language",
+     "note": "Rego と未定義の扱い"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OPA が担うのは？",
+     "a": "OPA は判断を返し、強制するのはアプリ側。",
+     "choices": [
+      "ポリシーの判断 (PDP の役割)",
+      "リクエストの強制 (PEP の役割)",
+      "利用者の認証",
+      "データベースの保存"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "policy-engines-2",
+   "chapter": "policy-engines",
+   "status": "draft",
+   "text": "OPA の「未定義」は罠になりやすい。`allow` の条件が成立しないと、allow は偽ではなく未定義になる。呼び出し側が未定義を許可と取り違えないよう、`default allow := false` でデフォルト拒否を明示する。",
+   "thread": [
+    "未定義を「許可なし」と扱うか、エラーと扱うかを、呼び出し側が決めておく",
+    "デフォルト値を宣言すれば、結果は常に値を持つ",
+    "先の章の「デフォルト拒否」を、ポリシー言語の側で実現する方法"
+   ],
+   "sources": [
+    {
+     "title": "OPA Policy Language: Undefined Values",
+     "url": "https://www.openpolicyagent.org/docs/policy-language#undefined-values",
+     "note": "未定義の意味"
+    },
+    {
+     "title": "OPA Policy Language: Default Keyword",
+     "url": "https://www.openpolicyagent.org/docs/policy-language#default-keyword",
+     "note": "default の指定"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "`default allow := false` の目的は？",
+     "a": "条件を満たさない場合に未定義とならず、拒否の値になる。すべてを拒否するわけではない。",
+     "choices": [
+      "条件が成立しないときの結果を、拒否に固定する",
+      "すべてのリクエストを、拒否する",
+      "ポリシーの実行を、高速にする",
+      "入力の検証を、省略する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "policy-engines-3",
+   "chapter": "policy-engines",
+   "status": "draft",
+   "text": "Cedar は、リクエストを PARC (principal、action、resource、context) で表す。判断の規則は 3 つ。満たされた forbid が 1 つでもあれば Deny、なければ満たされた permit があれば Allow、どちらもなければ Deny。",
+   "thread": [
+    "性質は、デフォルト拒否、forbid が permit に優先、エラー時はそのポリシーを無視 (skip on error)",
+    "forbid が優先されるので、「この条件では必ず禁止」を後から足しても、permit に覆されない",
+    "OPA が自由な構造の判断を返すのに対し、Cedar は許可・拒否の判断に絞った設計"
+   ],
+   "sources": [
+    {
+     "title": "Cedar Authorization",
+     "url": "https://docs.cedarpolicy.com/auth/authorization.html",
+     "note": "PARC、判断アルゴリズム、性質"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Cedar で permit と forbid の両方が満たされたときの結果は？",
+     "a": "forbid が 1 つでも満たされれば Deny。書かれた順序は関係しない。",
+     "choices": [
+      "Deny になる (forbid が優先)",
+      "Allow になる (permit が優先)",
+      "エラーになる",
+      "後に書かれたほうが優先される"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "implementation-1",
+   "chapter": "implementation",
+   "status": "draft",
+   "text": "BOLA (Broken Object Level Authorization) は、API が受け取ったオブジェクトの ID に対して、操作の権限を検査しない欠陥。OWASP API Security Top 10 2023 の第 1 位。JWT の利用者 ID とパラメーターの ID を比べるだけでは足りない。",
+   "thread": [
+    "IDOR (Insecure Direct Object Reference) とほぼ同じ問題。ID を変えるだけで他人のデータに届く",
+    "対策は、ID を受け取る全エンドポイントで、利用者がそのオブジェクトに持つ権限を検査すること",
+    "推測しにくい GUID は、補助にとどまる (多層防御)"
+   ],
+   "sources": [
+    {
+     "title": "OWASP API1:2023 Broken Object Level Authorization",
+     "url": "https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/",
+     "note": "BOLA の説明と対策"
+    },
+    {
+     "title": "OWASP IDOR Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html",
+     "note": "GUID は補助、権限の検査が本質"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "BOLA への対策として適切なものは？",
+     "a": "検査が本質。GUID は補助にとどまり、暗号化や画面の制御は検査の代わりにならない。",
+     "choices": [
+      "ID を受け取るたびに、そのオブジェクトへの権限を検査する",
+      "ID を GUID にして、推測できなくする",
+      "ID を暗号化して、URL に埋め込む",
+      "画面に、他人のデータのリンクを出さない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "implementation-2",
+   "chapter": "implementation",
+   "status": "draft",
+   "text": "検索の段階でスコープを絞る実装が堅い。IDOR のチートシートは、`@current_user.projects.find(id)` のように、現在の利用者のデータの範囲に限って取得する書き方を勧める。他人の ID を渡されても、そもそも見つからない。",
+   "thread": [
+    "「取得してから検査する」より、「検査済みの範囲から取得する」ほうが検査漏れを作りにくい",
+    "見つからない場合は 404 を返すと、他者のオブジェクトの存在も伝えない (Multi Tenant のチートシートも同じ方針)",
+    "スコープの絞り込みは必要条件。個別のオブジェクトの権限 (所有者・ロール・ACL) の検査も別に要る"
+   ],
+   "sources": [
+    {
+     "title": "OWASP IDOR Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html",
+     "note": "利用者の範囲で検索する書き方"
+    },
+    {
+     "title": "OWASP Multi Tenant Security Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html",
+     "note": "404 を返す、スコープは必要だが十分でない"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "利用者の範囲に絞って検索する書き方の利点は？",
+     "a": "範囲外の ID は見つからず、検査漏れが減る。ただし個別の権限の検査は別に必要。",
+     "choices": [
+      "他人の ID では、そもそも対象が見つからない",
+      "検索が、必ず速くなる",
+      "認可の検査を、一切しなくてよくなる",
+      "ID を、暗号化しなくてよくなる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "implementation-3",
+   "chapter": "implementation",
+   "status": "draft",
+   "text": "プロパティと機能の単位でも検査が要る。BOPLA はオブジェクトの一部の項目の過剰な露出と、一括代入 (mass assignment) を併せた欠陥。BFLA は管理用機能など、本来使えない機能を呼べる欠陥で、URL や HTTP メソッドの違いが穴になる。",
+   "thread": [
+    "BOPLA: 返す項目を明示し、更新できる項目を許可リストで決める。ASVS 8.2.3 も項目単位の認可を求める",
+    "BFLA: 管理系のエンドポイントを URL のパスから推測してはならない。HTTP メソッドを変えた経路も検査する",
+    "3 つの単位 (オブジェクト、プロパティ、機能) を、設計時に洗い出しておく"
+   ],
+   "sources": [
+    {
+     "title": "OWASP API3:2023 BOPLA",
+     "url": "https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/",
+     "note": "過剰な露出と一括代入の統合"
+    },
+    {
+     "title": "OWASP API5:2023 BFLA",
+     "url": "https://owasp.org/API-Security/editions/2023/en/0xa5-broken-function-level-authorization/",
+     "note": "機能単位の認可、HTTP メソッド"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "BFLA の説明として正しいものは？",
+     "a": "機能単位の認可の欠陥。他人のオブジェクトを読めるのは BOLA、項目の過剰な返却は BOPLA。",
+     "choices": [
+      "本来使えない機能 (管理用など) を呼べてしまう",
+      "他人のオブジェクトの ID を指定すると読める",
+      "返却する項目が、必要以上に多い",
+      "パスワードが、平文で保存されている"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "implementation-4",
+   "chapter": "implementation",
+   "status": "draft",
+   "text": "マルチテナントでは、テナントの ID を利用者の入力から信用しない。OWASP は、検証済みのテナント文脈をサーバー側で確定し、すべてのクエリ・キャッシュキー・保存先にテナントの範囲を含めるよう述べる。ASVS 8.4.1 もテナント間の制御を求める。",
+   "thread": [
+    "ヘッダーやパラメーターのテナント ID は、選ぶためのもので、権限の証明ではない",
+    "例: キャッシュのキーにテナント ID を含めないと、別のテナントの値を返しうる",
+    "非同期処理でも、メッセージの項目を鵜呑みにせず、消費側でテナント文脈と権限を再確認する"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Multi Tenant Security Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multi_Tenant_Security_Cheat_Sheet.html",
+     "note": "テナント文脈、キャッシュ、非同期処理"
+    },
+    {
+     "title": "OWASP ASVS 5.0 V8 Authorization",
+     "url": "https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md",
+     "note": "テナント間の制御 (8.4.1)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "リクエストヘッダーのテナント ID の扱いとして適切なものは？",
+     "a": "クライアントが送るテナント ID は選択肢にすぎない。ID の複雑さは認可の代わりにならない。",
+     "choices": [
+      "サーバー側で検証し、権限の証明とはみなさない",
+      "そのまま信用して、クエリに使う",
+      "ID が複雑なら、検証を省く",
+      "テナント ID を、キャッシュのキーから外す"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "testing-1",
+   "chapter": "testing",
+   "status": "draft",
+   "text": "認可のテストは、認可マトリクスから始める。OWASP の Authorization Testing Automation は、機能 × 論理ロール (必要ならデータも) の表を作り、それを機械可読な形にして、統合テストの入力にする方法を示す。",
+   "thread": [
+    "マトリクスが仕様書の役割を持つ。期待する許可・拒否が 1 か所にまとまる",
+    "実装とテストが同じマトリクスから生成されると、両者のずれが検出しやすい",
+    "機能を追加したら、マトリクスの行も追加する"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Authorization Testing Automation Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Testing_Automation_Cheat_Sheet.html",
+     "note": "認可マトリクスと自動化"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "認可マトリクスの役割は？",
+     "a": "期待する許可・拒否を 1 か所にまとめ、テストの入力にする。",
+     "choices": [
+      "機能とロールごとの期待する結果を、テストの入力として持つ",
+      "利用者のパスワードを、一覧で管理する",
+      "通信を、暗号化する",
+      "ログの出力を、見やすくする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "testing-2",
+   "chapter": "testing",
+   "status": "draft",
+   "text": "オブジェクト単位の欠陥は、2 人の利用者で確かめる。IDOR のチートシートは、利用者 A と B を作り、A が B のオブジェクトに対して、読み取り・作成・更新・削除・エクスポート・管理操作を行えないことを検証する方法を示す。",
+   "thread": [
+    "ロールを変えるだけでなく、同じロールの別の利用者を試すのがポイント。BOLA は同じロール内で起きる",
+    "拒否されることを確かめるテストが中心。通ることを確かめるだけでは欠陥が見つからない",
+    "テナントがあるなら、A と B を別のテナントに置く"
+   ],
+   "sources": [
+    {
+     "title": "OWASP IDOR Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html",
+     "note": "A と B の利用者で検証する方法"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "BOLA を見つけるテストとして適切なものは？",
+     "a": "BOLA は同じロール内でも起きるので、別の利用者のオブジェクトで拒否されるかを試す。",
+     "choices": [
+      "同じロールの別の利用者の、オブジェクトを操作する",
+      "管理者の権限で、すべての画面を開く",
+      "正常な入力だけを、繰り返し送る",
+      "画面のレイアウトを、確認する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "testing-3",
+   "chapter": "testing",
+   "status": "draft",
+   "text": "認可のテストはリリースごとに回し、回帰を検出する。OWASP の Authorization Cheat Sheet は、単体テストと統合テストを作り、権限の肥大化 (privilege creep) を見直すよう述べる。変更の影響が大きいので、自動化が前提になる。",
+   "thread": [
+    "認可の欠陥は、機能追加で既存の経路を変えたときに生まれやすい",
+    "ログを残し、拒否の傾向を監視することも、検出に役立つ",
+    "人が定期的にロールと権限を棚卸しして、不要な権限を外す"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Authorization Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+     "note": "テスト、ログ、権限の見直し"
+    },
+    {
+     "title": "OWASP Authorization Testing Automation Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Testing_Automation_Cheat_Sheet.html",
+     "note": "リリースごとの回帰の検出"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "権限の肥大化 (privilege creep) への対策は？",
+     "a": "定期的な見直しで不要な権限を外す。記録も必要。",
+     "choices": [
+      "ロールと権限を定期的に見直し、不要な権限を外す",
+      "新しい権限を、すべて許可しておく",
+      "権限の記録を、残さない",
+      "一度付けた権限は、変更しない"
+     ]
+    }
+   ]
+  }
+ ]
 }

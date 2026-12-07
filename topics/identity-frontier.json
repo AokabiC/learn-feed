@@ -1,775 +1,1052 @@
 {
-  "id": "identity-frontier",
-  "title": "アイデンティティの最前線",
-  "icon": "🚀",
-  "color": "#ff7a00",
-  "level": 5,
-  "description": "デジタル ID ウォレット、検証可能な資格情報、OAuth の次、FedCM、パスキーの今後、AI エージェントの認可まで。2026 年 12 月時点の状態をもとに、最前線の追い方を学ぶ。",
-  "chapters": [
+ "id": "identity-frontier",
+ "title": "最前線",
+ "icon": "🚀",
+ "color": "#6e56cf",
+ "description": "送信者制約付きトークン、FAPI、共有シグナル、デジタル ID ウォレット、FedCM、AI エージェントの認可、耐量子暗号。新しい仕様が何を解決するために出てきたかを学ぶ。",
+ "level": 5,
+ "chapters": [
+  {
+   "id": "sender-constrained",
+   "title": "1. 送信者制約付きトークン",
+   "explain": {
+    "q": "ベアラートークンの何が問題で、DPoP と mTLS はそれをどう解決するかを説明すると？",
+    "points": [
+     "ベアラートークンは持っていれば誰でも使えるため、漏れると悪用される",
+     "送信者制約は、トークンをクライアントの鍵 (DPoP) または証明書 (mTLS) に結び付け、その秘密鍵を持つ者だけが使えるようにする",
+     "DPoP はアプリケーション層で要求ごとに署名した証明を送り、mTLS は TLS のクライアント証明書で結び付ける"
+    ]
+   }
+  },
+  {
+   "id": "fapi",
+   "title": "2. 高セキュリティ向けプロファイル",
+   "explain": {
+    "q": "FAPI 2.0 が必須にしている仕組みを挙げ、PAR と RAR が解決する問題を説明すると？",
+    "points": [
+     "FAPI 2.0 は PAR、PKCE (S256)、送信者制約付きトークン (DPoP か mTLS) などを必須にする、金融など高価値データ向けのプロファイル",
+     "PAR は認可リクエストをクライアントから直接送り、改ざん・漏えい・長大な URL の問題を避ける",
+     "RAR (authorization_details) は scope で表せない細かい権限 (金額や宛先など) を JSON で表す"
+    ]
+   }
+  },
+  {
+   "id": "shared-signals",
+   "title": "3. セッションをまたぐ信号の共有",
+   "explain": {
+    "q": "共有シグナル (SSF・CAEP・RISC) が解決する問題と、それぞれの役割を説明すると？",
+    "points": [
+     "ログイン時点だけでなく、その後の状態変化 (セッションの失効、アカウント停止など) を、連携する相手に知らせる必要がある",
+     "SSF は送信側 (Transmitter) と受信側 (Receiver) がイベントを運ぶ枠組みで、イベントは SET (JWT) で、push か poll で届く",
+     "CAEP は継続的なアクセス評価向けのイベント、RISC はアカウントの危険に関するイベントを定める"
+    ]
+   }
+  },
+  {
+   "id": "wallets",
+   "title": "4. デジタル ID ウォレットと検証可能な資格情報",
+   "explain": {
+    "q": "ウォレット型の ID の仕組みと、SD-JWT・OpenID4VCI / VP が果たす役割を説明すると？",
+    "points": [
+     "発行者 (Issuer)、保持者 (Holder)、検証者 (Verifier) の 3 者モデルで、保持者がウォレットに資格情報を持って提示する",
+     "SD-JWT は、保持者が一部の属性だけを選んで見せる (選択的開示) ための形式",
+     "OpenID4VCI が発行、OpenID4VP が提示のプロトコルで、どちらも OAuth を土台にする"
+    ]
+   }
+  },
+  {
+   "id": "browser-identity",
+   "title": "5. ブラウザと ID 連携の変化",
+   "explain": {
+    "q": "FedCM と Digital Credentials API が、それぞれ何を解決するために出てきたかを説明すると？",
+    "points": [
+     "フェデレーションはサードパーティ Cookie を前提にしてきたが、ブラウザがそれを使わなくなる方向にある",
+     "FedCM はブラウザが仲介し、利用者の許可を得てから、RP と IdP がつながりを知る",
+     "Digital Credentials API は、デジタル資格情報の提示・発行を、形式に依存せずブラウザが仲介する"
+    ]
+   }
+  },
+  {
+   "id": "ai-agents",
+   "title": "6. AI エージェントの認可",
+   "explain": {
+    "q": "MCP の認可が、OAuth のどの仕様をどう組み合わせて、何を防いでいるかを説明すると？",
+    "points": [
+     "MCP サーバーは OAuth のリソースサーバーで、MCP クライアントは OAuth クライアント",
+     "保護リソースメタデータ (RFC 9728) で認可サーバーを見つけ、`resource` (RFC 8707) でトークンの宛先を固定する",
+     "トークンの宛先検証とトークンの素通し (passthrough) の禁止で、トークンの流用と confused deputy を防ぐ"
+    ]
+   }
+  },
+  {
+   "id": "pqc",
+   "title": "7. 耐量子計算機暗号と認証",
+   "explain": {
+    "q": "NIST が 2024 年に標準化した耐量子の 3 つの規格の役割と、移行の位置づけを説明すると？",
+    "points": [
+     "FIPS 203 (ML-KEM) は鍵の共有、FIPS 204 (ML-DSA) と FIPS 205 (SLH-DSA) は署名",
+     "将来の量子計算機に耐えると期待される方式で、NIST は今から使うべきとしている",
+     "量子に脆弱な方式からの移行は NIST IR 8547 が扱う"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "sender-constrained-1",
+   "chapter": "sender-constrained",
+   "status": "draft",
+   "text": "ベアラートークンは、**持っているだけで使える**。漏れたら攻撃者もそのまま使える。送信者制約 (sender-constrained) は、トークンをクライアントの鍵に結び付け、盗まれても使えないようにする考え方。",
+   "thread": [
+    "RFC 9449 は、リークや XSS によるトークン漏えいを動機に挙げ、盗まれた・不正なトークンの利用を防ぐ目的で DPoP を定めている。",
+    "代表的な方式は 2 つ。アプリケーション層の DPoP (RFC 9449) と、TLS のクライアント証明書を使う mTLS (RFC 8705)。"
+   ],
+   "sources": [
     {
-      "id": "vc",
-      "title": "1. 検証可能な資格情報の基礎",
-      "explain": {
-        "q": "VC・SD-JWT・mdoc の違いと、選択的開示が何を解決するかを自分の言葉で説明してください。",
-        "points": [
-          "Issuer / Holder / Verifier の 3 者モデルと、Holder が保管・提示する点",
-          "選択的開示で必要な属性だけを出せる (年齢だけ、など)",
-          "フォーマットが複数ある (SD-JWT VC、mdoc) こと"
-        ]
-      }
+     "title": "RFC 9449 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9449#section-1",
+     "note": "ベアラートークンの漏えいと DPoP の目的"
     },
     {
-      "id": "oid4vc",
-      "title": "2. OpenID4VC とブラウザ API",
-      "explain": {
-        "q": "発行 (OpenID4VCI) と提示 (OpenID4VP) の分担と、Digital Credentials API が加わる理由を説明してください。",
-        "points": [
-          "VCI は OAuth 上の発行 API、VP は提示プロトコル",
-          "DCQL で必要なクレームを指定する",
-          "DC API はブラウザが仲介して UX と安全性を高める"
-        ]
-      }
-    },
-    {
-      "id": "countries",
-      "title": "3. 各国の動き",
-      "explain": {
-        "q": "EU と日本のデジタル ID の取り組みを、仕組みと現状の違いに触れて説明してください。",
-        "points": [
-          "EU は法規制でウォレット提供と受け入れを義務化",
-          "日本はマイナンバーカード + 公的個人認証をスマホに載せる",
-          "2 種類の電子証明書の役割分担"
-        ]
-      }
-    },
-    {
-      "id": "oauth",
-      "title": "4. OAuth の次",
-      "explain": {
-        "q": "OAuth 2.1・GNAP・Transaction Tokens がそれぞれ何を狙っているかを説明してください。",
-        "points": [
-          "2.1 は既存ベストプラクティスの統合",
-          "GNAP は別プロトコルとして再設計",
-          "Txn-Tokens はドメイン内のコンテキスト伝搬"
-        ]
-      }
-    },
-    {
-      "id": "browser-passkey",
-      "title": "5. ブラウザとパスキーの最前線",
-      "explain": {
-        "q": "サードパーティ Cookie 制限下のフェデレーションと、パスキーの課題への対応を説明してください。",
-        "points": [
-          "FedCM はブラウザ仲介でトラッキングと両立",
-          "Storage Access API は Cookie アクセスを許可制に",
-          "ROR・CX* でパスキーの運用上の壁を下げる"
-        ]
-      }
-    },
-    {
-      "id": "agent",
-      "title": "6. AI エージェントの認可",
-      "explain": {
-        "q": "エージェントに権限を委ねるときの課題と、現状使われる仕組みを説明してください。",
-        "points": [
-          "委任チェーンの検証、意図の伝達、一括失効の空白",
-          "MCP は OAuth の既存部品を組み合わせている",
-          "標準化は個人ドラフトの段階で議論中"
-        ]
-      }
-    },
-    {
-      "id": "follow",
-      "title": "7. 最前線の追い方",
-      "explain": {
-        "q": "どこで何が議論されているかを説明し、自分ならどう追うかを述べてください。",
-        "points": [
-          "IETF OAuth WG と OpenID Foundation の WG が仕様の場",
-          "FIDO・W3C がパスキーとブラウザ API",
-          "IIW・OSW・Identiverse で議論に触れる"
-        ]
-      }
+     "title": "RFC 8705 Abstract",
+     "url": "https://www.rfc-editor.org/rfc/rfc8705",
+     "note": "証明書に結び付けたアクセストークンの定義"
     }
-  ],
-  "posts": [
+   ],
+   "quiz": [
     {
-      "id": "vc-1",
-      "chapter": "vc",
-      "text": "検証可能な資格情報 (VC) は、**Issuer が発行し、Holder が持ち、Verifier に提示する** 3 者モデル。運転免許証や学位証明のデジタル版。",
-      "thread": [
-        "Holder は多くの場合 credential の主体本人で、ウォレットに保管して自分で提示する。",
-        "Verifier は Issuer に毎回問い合わせなくても、署名で改ざんがないことを確かめられる。"
-      ],
-      "sources": [
-        {
-          "title": "Verifiable Credentials Data Model v2.0 (W3C)",
-          "url": "https://www.w3.org/TR/vc-data-model-2.0/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "VC のモデルで Holder が担う役割は何か。",
-          "a": "資格情報を保管し、必要なときに Verifier へ提示する。提示のタイミングと相手を本人が選べる点が、従来の ID 連携との違い。",
-          "choices": ["資格情報を保管し、必要なときに Verifier へ提示する", "資格情報を発行し、署名鍵で署名する", "資格情報の真正性を検証して結果を判定する", "提示のたびに Issuer へ問い合わせて取得する"]
-        }
-      ]
-    },
-    {
-      "id": "vc-2",
-      "chapter": "vc",
-      "text": "W3C の VC Data Model 2.0 は、2025 年 5 月 15 日に **W3C 勧告** になった (2026 年 12 月時点で確定済み)。",
-      "thread": [
-        "データモデルだけを定め、セキュリティ機構は別の仕様で与える。SD-JWT などで保護する形を取れる。",
-        "「VC = JSON-LD + Linked Data Proofs」という古いイメージは、今は唯一の形ではない。"
-      ],
-      "sources": [
-        {
-          "title": "Verifiable Credentials Data Model v2.0 (W3C)",
-          "url": "https://www.w3.org/TR/vc-data-model-2.0/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "VC Data Model 2.0 の 2026 年 12 月時点の位置づけは。",
-          "a": "2025 年 5 月に W3C 勧告として確定している。ドラフトではない。",
-          "choices": ["2025 年 5 月に W3C 勧告として確定済み", "まだ Working Draft の段階", "2026 年に Candidate Recommendation へ進む予定", "ISO 標準に統合され W3C では廃止された"]
-        }
-      ]
-    },
-    {
-      "id": "vc-3",
-      "chapter": "vc",
-      "text": "SD-JWT は JWT のクレームを **選択的に開示** する仕組み。2025 年 11 月に **RFC 9901** になった。",
-      "thread": [
-        "Issuer は各クレームをソルト付きハッシュにして署名し、元の値 (Disclosure) は Holder に渡す。Holder は見せたいものだけ Verifier に渡す。",
-        "ハッシュしか見えないクレームは、Disclosure なしには値を推測できない。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 9901: Selective Disclosure for JSON Web Tokens",
-          "url": "https://www.rfc-editor.org/info/rfc9901"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "SD-JWT で、Holder が一部のクレームだけを見せられるのはなぜか。",
-          "a": "署名対象にはクレームのハッシュだけが入り、値は別の Disclosure として渡すから。見せたい Disclosure だけ添えれば、署名は有効なまま他は隠せる。",
-          "choices": ["署名対象はハッシュで、値は別の Disclosure だから", "値が暗号化され、Holder が部分的に復号できるから", "Issuer が提示のたびに別の署名を発行するから", "Verifier が非公開のクレームを問い合わせるから"]
-        },
-        {
-          "q": "SD-JWT の RFC 番号と、公開時期は。",
-          "a": "RFC 9901、2025 年 11 月。",
-          "choices": ["RFC 9901、2025 年 11 月", "RFC 7519、2015 年 5 月", "RFC 9901、2023 年 11 月", "RFC 9101、2025 年 11 月"]
-        }
-      ]
-    },
-    {
-      "id": "vc-4",
-      "chapter": "vc",
-      "text": "**SD-JWT VC** は、SD-JWT を使った VC の形式を定める IETF ドラフト。2026 年 12 月時点で draft-28 が **RFC Editor Queue** にあり、RFC 番号はまだ付いていない。",
-      "thread": [
-        "選択的開示を使うか使わないかは選べる。RFC 7800 の `cnf` クレームの扱いも更新する。",
-        "OAuth WG が扱っており、OpenID4VC 系の実装で広く使われる形式。"
-      ],
-      "sources": [
-        {
-          "title": "draft-ietf-oauth-sd-jwt-vc (IETF Datatracker)",
-          "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "SD-JWT VC の 2026 年 12 月時点の状態は。",
-          "a": "draft-ietf-oauth-sd-jwt-vc-28 で、RFC Editor Queue。確定済みの RFC ではなくドラフト扱い。",
-          "choices": ["draft-28 で RFC Editor Queue にある。RFC ではない", "すでに RFC として発行されており確定済み", "OAuth WG が採用していない個人ドラフト", "ISO 規格として出版されている"]
-        }
-      ]
-    },
-    {
-      "id": "vc-5",
-      "chapter": "vc",
-      "text": "**ISO/IEC 18013-5** (2021 年 9 月) は、モバイル運転免許証 (mDL) とリーダー間のインターフェースを定める。",
-      "thread": [
-        "holder の同意や鍵の保管は範囲外。データの出所と完全性を確かめられるようにする。",
-        "OpenID4VP を DC API 経由で使うときの mdoc 側の仕様 (ISO 18013-7) も、この系統にある。"
-      ],
-      "sources": [
-        {
-          "title": "ISO/IEC 18013-5:2021 (ISO)",
-          "url": "https://www.iso.org/standard/69084.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ISO 18013-5 が標準化しているのは何と何の間のインターフェースか。",
-          "a": "mDL とリーダーの間、およびリーダーと発行機関のインフラの間。保管方法や同意の UI は範囲外。",
-          "choices": ["mDL とリーダー、リーダーと発行機関のインフラ間", "mDL と Holder の保管先クラウド間", "リーダーと Verifier のブラウザ間", "mDL の発行機関と Holder の同意画面間"]
-        }
-      ]
-    },
-    {
-      "id": "oid4vc-1",
-      "chapter": "oid4vc",
-      "text": "**OpenID4VCI 1.0** は、VC を発行する API。OAuth 2.0 の上に作られ、Issuer が保護リソースの役になる。2025 年 9 月 16 日に Final。",
-      "thread": [
-        "Wallet が Authorization Code Flow でトークンを取り、Credential Endpoint から VC を受け取る。",
-        "PAR と PKCE が推奨される。"
-      ],
-      "sources": [
-        {
-          "title": "OpenID for Verifiable Credential Issuance 1.0",
-          "url": "https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "OpenID4VCI は何の上に作られ、Issuer はどの役割か。",
-          "a": "OAuth 2.0 の上。Credential Endpoint を持つ保護リソースとして振る舞う。",
-          "choices": ["OAuth 2.0 の上。Issuer は保護リソース", "SAML の上。Issuer は IdP", "OpenID Connect Core の上。Issuer は RP", "W3C VC の上。Issuer は Wallet"]
-        }
-      ]
-    },
-    {
-      "id": "oid4vc-2",
-      "chapter": "oid4vc",
-      "text": "OpenID4VCI には **Pre-Authorized Code Flow** もある。Issuer が先に別経路で本人確認を済ませ、Credential Offer (リンクや QR) に付けたコードで発行する。",
-      "thread": [
-        "認可エンドポイントを通らない。コードを持つ人は誰でも発行を受けられるので、`tx_code` など別経路の確認で守る。",
-        "Credential Offer は JSON で、値渡し (`credential_offer`) と参照渡し (`credential_offer_uri`) がある。"
-      ],
-      "sources": [
-        {
-          "title": "OpenID for Verifiable Credential Issuance 1.0",
-          "url": "https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "Pre-Authorized Code Flow で注意すべきリスクは。",
-          "a": "コードを手に入れた人が追加の確認なしに VC を取得できてしまう。そのため Transaction Code を別チャネルで渡すなどの緩和が必要。",
-          "choices": ["コードを手に入れた人が追加確認なしで VC を取得できる", "認可コードの有効期限が長すぎる", "VC の署名が Wallet で検証できなくなる", "Credential Offer が JSON でなく XML になる"]
-        }
-      ]
-    },
-    {
-      "id": "oid4vc-3",
-      "chapter": "oid4vc",
-      "text": "**OpenID4VP 1.0** は、VC の提示を要求・返却するプロトコル (2025 年 7 月 9 日 Final)。Verifier が OAuth の Client、Wallet が応答側になる。",
-      "thread": [
-        "Wallet は手元の VC に対してクエリを評価し、本人認証と同意を取って VP Token を返す。",
-        "クロスデバイスでは Verifier が QR を出し、Wallet が Request Object を取りに行く。"
-      ],
-      "sources": [
-        {
-          "title": "OpenID for Verifiable Presentations 1.0",
-          "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "OpenID4VP で VC を要求する側と、応答する側はそれぞれ誰か。",
-          "a": "要求するのは Verifier (OAuth の Client の位置)、応答するのは Wallet。Wallet が VP Token を返す。",
-          "choices": ["要求は Verifier、応答は Wallet", "要求は Wallet、応答は Verifier", "要求は Issuer、応答は Holder のブラウザ", "要求は Verifier、応答は Issuer"]
-        }
-      ]
-    },
-    {
-      "id": "oid4vc-4",
-      "chapter": "oid4vc",
-      "text": "**DCQL** (Digital Credentials Query Language) は、Verifier がどの VC のどのクレームが欲しいかを書く JSON のクエリ言語。",
-      "thread": [
-        "`dcql_query` パラメータで送り、`scope` とは併用しない。",
-        "形式 (SD-JWT VC か mdoc か)、必要なクレーム、holder binding の要否まで指定できる。"
-      ],
-      "sources": [
-        {
-          "title": "OpenID for Verifiable Presentations 1.0",
-          "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "DCQL は何を解決するか。",
-          "a": "Verifier が必要な資格情報とクレームを細かく指定できること。scope の名前に頼るより、必要最小限の提示を要求しやすい。",
-          "choices": ["必要な資格情報とクレームを細かく指定できる", "VC の署名アルゴリズムを指定できる", "Holder の本人確認をスキップできる", "Issuer の秘密鍵を Verifier が取得できる"]
-        }
-      ]
-    },
-    {
-      "id": "oid4vc-5",
-      "chapter": "oid4vc",
-      "text": "**Digital Credentials API** は、サイトが `navigator.credentials.get()` で資格情報を要求し、ブラウザが仲介する API。W3C ではまだ **Working Draft** (2026 年 12 月 4 日版)。",
-      "thread": [
-        "リクエストは暗号化せずブラウザが検査でき、応答は Verifier と Holder だけが読める。ユーザー操作が必須。",
-        "OpenID4VP と ISO 18013-7 mdoc がプロトコルとして載る。",
-        "対応は Chrome / Edge 141 以降と Safari 26 以降。Firefox は 2026 年 12 月時点で未対応 (Can I use による)。"
-      ],
-      "sources": [
-        {
-          "title": "Digital Credentials (W3C Working Draft)",
-          "url": "https://www.w3.org/TR/digital-credentials/"
-        },
-        {
-          "title": "Can I use: DigitalCredential API",
-          "url": "https://caniuse.com/mdn-api_digitalcredential"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "Digital Credentials API でブラウザを仲介させる利点は。",
-          "a": "サイトが勝手に資格情報を盗み見られず、ユーザー操作と選択 UI を挟める。OS のウォレットとの連携や近接確認も使える。",
-          "choices": ["勝手に盗み見られず、操作と選択 UI を挟める", "VC の署名検証をブラウザが代行する", "資格情報がブラウザ内に保存される", "Cookie なしで VC を発行できる"]
-        },
-        {
-          "q": "2026 年 12 月時点でこの API が未対応の主要ブラウザは。",
-          "a": "Firefox。Chrome / Edge と Safari は対応している。",
-          "choices": ["Firefox", "Chrome", "Safari", "Edge"]
-        }
-      ]
-    },
-    {
-      "id": "countries-1",
-      "chapter": "countries",
-      "text": "EU は **eIDAS 改正規則 (EU) 2024/1183** で、全加盟国に EU デジタル ID ウォレットの提供を求める。期限は **2026 年末**。",
-      "thread": [
-        "本人確認が法的に必要な事業者は、ウォレットでの認証を受け入れる義務を負う。",
-        "市民は共有する属性を自分で選べる。"
-      ],
-      "sources": [
-        {
-          "title": "European Digital Identity Regulation (欧州委員会)",
-          "url": "https://digital-strategy.ec.europa.eu/en/policies/eudi-regulation"
-        },
-        {
-          "title": "EU Digital Identity Wallet (eudi.dev)",
-          "url": "https://eudi.dev/latest/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "EU デジタル ID ウォレットで、事業者側に課される義務は。",
-          "a": "本人確認を法的に求められる事業者は、ウォレットによる認証を受け入れなければならない。",
-          "choices": ["法的に本人確認が必要な事業者は、ウォレット認証を受け入れる", "全事業者に自前のウォレット提供を義務づける", "ウォレットの利用者に手数料の支払いを義務づける", "民間事業者は受け入れを断ってよい"]
-        }
-      ]
-    },
-    {
-      "id": "countries-2",
-      "chapter": "countries",
-      "text": "EU の技術的な土台は **ARF** (Architecture and Reference Framework)。法令と実施規則を実装に落とす共通ベースラインで、eudi.dev に公開されている。",
-      "thread": [
-        "2026 年 7 月に v3.0.0 が出ている。仕様はまだ動く。",
-        "ウォレットが持つ属性の共有を、本人が管理する設計になっている。"
-      ],
-      "sources": [
-        {
-          "title": "EU Digital Identity Wallet (eudi.dev)",
-          "url": "https://eudi.dev/latest/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ARF の役割は。",
-          "a": "EU デジタル ID ウォレットの法令を実装に落とす共通の技術ベースライン。",
-          "choices": ["ウォレットの法令を実装に落とす共通の技術基盤", "ウォレットの利用者に配る法的な同意書", "EU 加盟国の ID カード券面のデザイン規格", "ウォレットの認証局を指定する規則"]
-        }
-      ]
-    },
-    {
-      "id": "countries-3",
-      "chapter": "countries",
-      "text": "日本では **iPhone のマイナンバーカード** が 2025 年 6 月 24 日に始まった。マイナポータルアプリで Apple ウォレットに追加する。",
-      "thread": [
-        "マイナポータルのログイン、署名、コンビニでの証明書取得に対応する。",
-        "追加には物理カード、券面入力用暗証番号 (4 桁)、署名用パスワード (6〜16 文字) が必要。",
-        "店舗や窓口の本人確認書類としては、当時は使えないとされた。"
-      ],
-      "sources": [
-        {
-          "title": "マイナンバーカード機能のiPhoneへの搭載について (デジタル庁)",
-          "url": "https://www.digital.go.jp/news/ed0adc91-4d86-4cf6-a551-4961a07b00a2"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "iPhone へのマイナンバーカード追加に必要なものは。",
-          "a": "マイナポータルアプリ、物理カード、券面入力用暗証番号 (数字 4 桁)、署名用パスワード (英数字 6〜16 文字) など。",
-          "choices": ["マイナポータルアプリ、物理カード、暗証番号類", "物理カードだけで、暗証番号の入力は不要", "運転免許証と、4 桁の暗証番号だけ", "生体認証だけで、物理カードは不要"]
-        }
-      ]
-    },
-    {
-      "id": "countries-4",
-      "chapter": "countries",
-      "text": "公的個人認証 (JPKI) には **2 種類の電子証明書** がある。\n\n利用者証明用: ログインなど (4 桁の数字、3 回でロック)\n署名用: 電子申請など (6〜16 桁の英数字、5 回でロック)",
-      "thread": [
-        "有効期間は 5 年。署名用は本人が文書に署名した証拠になり、利用者証明用は「その本人がアクセスした」ことの証明に使う。",
-        "SD-JWT や mdoc の VC とは別系統の仕組み。両者がどう並ぶかが、今後の論点になる。"
-      ],
-      "sources": [
-        {
-          "title": "公的個人認証サービス (JPKI)",
-          "url": "https://www.jpki.go.jp/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "公的個人認証の 2 つの証明書の使い分けは。",
-          "a": "利用者証明用はログインやコンビニ交付など、署名用は電子申請など。パスワードも別 (4 桁数字と 6〜16 桁英数字)。",
-          "choices": ["利用者証明用はログインなど、署名用は電子申請など", "利用者証明用は電子申請、署名用はログイン", "どちらも同じ用途で暗証番号だけが違う", "利用者証明用は法人向け、署名用は個人向け"]
-        }
-      ]
-    },
-    {
-      "id": "oauth-1",
-      "chapter": "oauth",
-      "text": "**OAuth 2.1** は、OAuth 2.0 の実装で守るべき実践を 1 つにまとめる仕様。2026 年 12 月時点では draft-ietf-oauth-v2-1-17 で、**RFC ではない**。",
-      "thread": [
-        "PKCE 必須、Implicit と ROPC は廃止、リダイレクト URI は完全一致。",
-        "RFC 8252 や RFC 9700 の内容を取り込む。WG の IESG 提出マイルストーンは 2026 年 12 月。"
-      ],
-      "sources": [
-        {
-          "title": "draft-ietf-oauth-v2-1 (IETF Datatracker)",
-          "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/"
-        },
-        {
-          "title": "IETF OAuth Working Group",
-          "url": "https://datatracker.ietf.org/wg/oauth/about/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "OAuth 2.1 は新しい機能を足すものか。",
-          "a": "主に足し算ではなく、既存の拡張とベストプラクティスの統合。PKCE 必須化、Implicit と ROPC の廃止、リダイレクト URI の完全一致などを求める。",
-          "choices": ["既存の拡張と実践の統合。PKCE 必須化など", "OAuth 2.0 に新しい認可フローを大量に足す", "OAuth 2.0 を置き換える別プロトコル", "OIDC を OAuth に吸収する"]
-        },
-        {
-          "q": "2026 年 12 月時点で OAuth 2.1 は確定しているか。",
-          "a": "いいえ。draft-17 の Internet-Draft。",
-          "choices": ["いいえ。Internet-Draft の段階", "はい。RFC として確定している", "はい。ただし RFC 番号は未付与", "いいえ。ドラフトは公開されていない"]
-        }
-      ]
-    },
-    {
-      "id": "oauth-2",
-      "chapter": "oauth",
-      "text": "**GNAP** (RFC 9635、2024 年 10 月) は、OAuth の互換版ではなく **別のプロトコル** として設計された認可委任の仕組み。",
-      "thread": [
-        "ソフトウェアへの認可の委任と、その結果 (アクセス、ユーザー情報) の受け渡しを扱う。",
-        "OAuth のエコシステムが大きく、置き換えは進んでいない。"
-      ],
-      "sources": [
-        {
-          "title": "RFC 9635: GNAP",
-          "url": "https://www.rfc-editor.org/info/rfc9635"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "GNAP と OAuth 2.1 の立ち位置の違いは。",
-          "a": "OAuth 2.1 は OAuth 2.0 の整理・統合。GNAP は同じ問題を別のプロトコルとして再設計した RFC で、互換性を前提としない。",
-          "choices": ["OAuth 2.1 は整理統合、GNAP は別の再設計", "GNAP は OAuth 2.1 を拡張した派生仕様", "GNAP は OAuth 2.0 と互換のある後継版", "OAuth 2.1 は GNAP を置き換える新版"]
-        }
-      ]
-    },
-    {
-      "id": "oauth-3",
-      "chapter": "oauth",
-      "text": "**Transaction Tokens** は、信頼ドメイン内でユーザーとワークロードの ID・認可コンテキストをサービス間に伝える短命トークン。2026 年 12 月時点で draft-11、IESG 提出前。",
-      "thread": [
-        "外部 API 呼び出しから始まる場合も、内部で始まる場合も、呼び出しチェーンで文脈を揃える目的。",
-        "OAuth WG の IESG 提出マイルストーンは 2026 年 12 月。"
-      ],
-      "sources": [
-        {
-          "title": "draft-ietf-oauth-transaction-tokens (IETF Datatracker)",
-          "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-transaction-tokens/"
-        },
-        {
-          "title": "IETF OAuth Working Group",
-          "url": "https://datatracker.ietf.org/wg/oauth/about/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "Transaction Tokens が解決する課題は。",
-          "a": "マイクロサービスの呼び出しチェーンで、元のユーザーや認可の文脈が失われたり、サービスごとにばらついたりすること。",
-          "choices": ["呼び出しチェーンで元のユーザーや認可の文脈が失われること", "外部クライアントのトークンが長寿命になること", "認可サーバーが単一障害点になること", "ユーザーの同意画面が出ないこと"]
-        }
-      ]
-    },
-    {
-      "id": "browser-1",
-      "chapter": "browser-passkey",
-      "text": "**FedCM** は、サードパーティ Cookie やリダイレクトなしでフェデレーションログインをするための、ブラウザ仲介の API。",
-      "thread": [
-        "IdP と RP の間にブラウザが入り、ダイアログでアカウントを選ばせる。クロスサイトのトラッキングと正規のログインを区別しやすくなる。",
-        "対応は一様ではない。RP は FedCM 非対応の経路を残す必要がある。",
-        "同意が必要な法域では、ダイアログが同意の代わりにはならない。"
-      ],
-      "sources": [
-        {
-          "title": "FedCM overview (Chrome for Developers)",
-          "url": "https://developer.chrome.com/docs/identity/fedcm/overview"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "FedCM はなぜ必要か。",
-          "a": "従来のフェデレーションは iframe やサードパーティ Cookie に依存し、ブラウザが制限すると壊れる。ブラウザが仲介することで、トラッキングと区別しつつログインを維持できる。",
-          "choices": ["Cookie などへの依存でブラウザの制限により壊れるから", "OAuth のコードが使えなくなるから", "IdP が複数のブラウザに対応しないから", "パスワードが平文で送られるから"]
-        }
-      ]
-    },
-    {
-      "id": "browser-2",
-      "chapter": "browser-passkey",
-      "text": "**Storage Access API** は、iframe 内の埋め込みコンテンツが、ブロックされているサードパーティ Cookie に **許可を取って** アクセスする API。",
-      "thread": [
-        "`requestStorageAccess()` はユーザー操作が必要で、ブラウザはプロンプトを出すことがある。",
-        "許可は <トップレベルのサイト, 埋め込みサイト> の組で保持される。付与後は iframe を再読み込みして Cookie を送らせる。",
-        "SSO を提供する IdP の埋め込みが典型的な用途。"
-      ],
-      "sources": [
-        {
-          "title": "Storage Access API (MDN)",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Storage_Access_API"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "Storage Access API で `requestStorageAccess()` にユーザー操作が要るのはなぜか。",
-          "a": "埋め込みコンテンツがユーザーの気づかないうちに許可を求め続けたり、プロンプトを乱発したりするのを防ぐため。",
-          "choices": ["埋め込みが気づかれず許可を求め続けるのを防ぐため", "許可に使う鍵が暗号化されるから", "常に自動で許可を取るため", "ユーザー操作が不要では HTTPS が使えないから"]
-        }
-      ]
-    },
-    {
-      "id": "browser-3",
-      "chapter": "browser-passkey",
-      "text": "**Related Origin Requests (ROR)** は、複数のドメインで 1 つのパスキー (RP ID) を共有する仕組み。",
-      "thread": [
-        "主ドメインの `/.well-known/webauthn` に `origins` の配列を置く。ブラウザは要求元がその一覧にあるか確かめる。",
-        "Chrome では ラベル (eTLD+1 の最初の部分) が 5 件までで、超えた分は無視される。",
-        "対応は Chrome と Safari。Firefox は 2026 年 1 月時点で検討中。Web サイトとアプリの共有は別の仕組み。"
-      ],
-      "sources": [
-        {
-          "title": "Related Origin Requests (web.dev)",
-          "url": "https://web.dev/articles/webauthn-related-origin-requests"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ROR はどんな場合に使うか。",
-          "a": "1 社が国別ドメインなど複数のドメインを運営していて、同じパスキーで各サイトにログインさせたいとき。",
-          "choices": ["国別ドメインなど複数ドメインで同じパスキーを使いたいとき", "1 つのパスキーを他社のサイトと共有するとき", "パスキーを別のパスワードマネージャーへ移すとき", "Web サイトとアプリでパスキーを共有するとき"]
-        },
-        {
-          "q": "ROR で、主ドメインの何を見て要求元を確かめるか。",
-          "a": "`/.well-known/webauthn` の JSON にある `origins` 配列に、要求元 origin が含まれるか。",
-          "choices": ["/.well-known/webauthn の origins 配列", "/.well-known/openid-configuration", "robots.txt の許可リスト", "DNS の TXT レコード"]
-        }
-      ]
-    },
-    {
-      "id": "browser-4",
-      "chapter": "browser-passkey",
-      "text": "FIDO の **Credential Exchange** は、パスキーやパスワードを資格情報マネージャー間で移すための仕様。**CXF** (形式) と **CXP** (プロトコル) の 2 つ。",
-      "thread": [
-        "2026 年 12 月時点で、FIDO の配布ページでは CXF 1.0 が Proposed Standard (2026 年 3 月 9 日の errata)、CXP 1.0 は Working Draft (2024 年 10 月 3 日版)。",
-        "ページ自体に「early review draft」の表記も残っており、状態の記述は揺れている。"
-      ],
-      "sources": [
-        {
-          "title": "Download Credential Exchange Specifications (FIDO Alliance)",
-          "url": "https://fidoalliance.org/specifications-credential-exchange-specifications/download-credential-exchange-specifications/"
-        },
-        {
-          "title": "FIDO Credential Exchange Specifications (FIDO Alliance)",
-          "url": "https://fidoalliance.org/specifications-credential-exchange-specifications/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "CXF と CXP の役割の違いは。",
-          "a": "CXF は移す資格情報のデータ形式、CXP は 2 つのマネージャー間でそれを安全に転送するプロトコル。",
-          "choices": ["CXF は資格情報の形式、CXP は転送するプロトコル", "CXF は転送プロトコル、CXP は資格情報の形式", "どちらも資格情報を保存するデータベース", "CXF は認証器の種類、CXP は暗号方式"]
-        }
-      ]
-    },
-    {
-      "id": "browser-5",
-      "chapter": "browser-passkey",
-      "text": "パスキーの普及: FIDO Alliance の 2024 年の調査では、**53%** の人が少なくとも 1 つのアカウントでパスキーを有効にしていた。",
-      "thread": [
-        "全アカウントで有効にしたのは 22%。ベンダー報告の効果 (ログイン高速化、ヘルプデスク削減など) は、個別の事例で全てには当てはまらない。",
-        "普及が進むほど、移行 (CX*) と回復の設計が重要になる。"
-      ],
-      "sources": [
-        {
-          "title": "Passkeys (FIDO Alliance)",
-          "url": "https://fidoalliance.org/passkeys/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "パスキーの普及状況を示す数字を読むとき、何に注意するか。",
-          "a": "ベンダーや調査ごとに対象・条件が違い、効果の数字は個別の導入事例。一般化せず出典と条件を確かめる。",
-          "choices": ["出典と条件を確かめ、一般化しない", "全アカウントでの有効化率として読む", "ベンダー報告の効果を全社に当てはめる", "調査年が違っても数字を直接比べる"]
-        }
-      ]
-    },
-    {
-      "id": "agent-1",
-      "chapter": "agent",
-      "text": "AI エージェントの認可で議論されている空白が **3 つ**ある (draft-chen-oauth-agent-authz-use-cases-05、個人ドラフト・Informational)。\n\n1. 同意時に元の意図が伝わらない\n2. 委任チェーンを検証できない\n3. 一括失効の標準がない",
-      "thread": [
-        "たとえばユーザー → Agent A → Agent B → Agent C のチェーンを、リソースサーバーが元のユーザーまでたどる標準的な方法はない。",
-        "RFC 7009 の失効は 1 トークンずつで、まとめて止めるまでの間に隙ができる。",
-        "IETF が支持した文書ではなく、OAuth WG への論点整理として読む。"
-      ],
-      "sources": [
-        {
-          "title": "draft-chen-oauth-agent-authz-use-cases-05",
-          "url": "https://datatracker.ietf.org/doc/html/draft-chen-oauth-agent-authz-use-cases-05"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "委任チェーンの空白とは何か。",
-          "a": "ユーザーから複数のエージェントを経由したとき、リソースサーバーがその連鎖を元のユーザーまで検証する標準的な方法がないこと。",
-          "choices": ["連鎖を元のユーザーまで検証する標準的な方法がないこと", "委任の連鎖が長すぎて通信できないこと", "エージェントが同意画面を表示できないこと", "リフレッシュトークンを発行できないこと"]
-        }
-      ]
-    },
-    {
-      "id": "agent-2",
-      "chapter": "agent",
-      "text": "**MCP の認可** は、新しいプロトコルではなく OAuth の既存部品の組み合わせ。MCP サーバーは OAuth 2.1 の **リソースサーバー**、MCP クライアントは OAuth クライアント。",
-      "thread": [
-        "MCP サーバーは Protected Resource Metadata (RFC 9728) を出し、クライアントはそこから認可サーバーを探す。",
-        "`resource` パラメータ (RFC 8707) でトークンの宛先を指定し、サーバーは自分宛のトークンだけ受け付ける。",
-        "クライアント登録は Client ID Metadata Documents が優先で、Dynamic Client Registration は後方互換として非推奨扱い (draft 版)。"
-      ],
-      "sources": [
-        {
-          "title": "MCP Authorization (draft)",
-          "url": "https://modelcontextprotocol.io/specification/draft/basic/authorization"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "MCP サーバーが自分宛でないトークンを受け付けてはいけないのはなぜか。",
-          "a": "他のサービス向けトークンを使い回されると、confused deputy などの攻撃になるため。`resource` による audience の確認が必須。",
-          "choices": ["他向けトークンを使い回されると confused deputy になる", "トークンの有効期限が切れて使えなくなるから", "MCP クライアントの登録が不要になってしまうから", "トークンの署名が検証できなくなってしまうから"]
-        }
-      ]
-    },
-    {
-      "id": "agent-3",
-      "chapter": "agent",
-      "text": "エージェント向けの標準化は **個人ドラフトが並ぶ段階**。2026 年 12 月時点で、採用済みの RFC はない。",
-      "thread": [
-        "検索で見つかる例: Token Exchange による委任を使う提案、WIMSE の識別子でエージェントを識別する提案、PAR で操作の提案を出す提案。",
-        "既存の拡張 (RAR、DPoP、Client ID Metadata Documents、Transaction Tokens) が使えるか、という検討が出発点。"
-      ],
-      "sources": [
-        {
-          "title": "draft-chen-oauth-agent-authz-use-cases-05",
-          "url": "https://datatracker.ietf.org/doc/html/draft-chen-oauth-agent-authz-use-cases-05"
-        },
-        {
-          "title": "IETF OAuth Working Group",
-          "url": "https://datatracker.ietf.org/wg/oauth/about/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "エージェントの認可で、既存の拡張だけでは足りないとされる例は。",
-          "a": "RAR は要求時に権限の値が決まっている必要があるが、エージェントは実行中に必要な権限を見つけることがあり、合わない。",
-          "choices": ["RAR は要求時に権限が決まっている必要があり、実行中に見つかる権限に合わない", "DPoP は HTTP リクエストに署名できないため", "Transaction Tokens は外部 API で使えないため", "Client ID Metadata はエージェントを識別できないため"]
-        }
-      ]
-    },
-    {
-      "id": "follow-1",
-      "chapter": "follow",
-      "text": "仕様の動きを追う第一の場は **IETF OAuth WG**。OAuth 2.1、SD-JWT VC、Token Status List、エージェントの委任などを扱う。メーリングリストは oauth@ietf.org。",
-      "thread": [
-        "Datatracker で各ドラフトの状態 (WG、IESG、RFC Ed Queue) とマイルストーンを見る。",
-        "WIMSE や SPICE、EU デジタル ID ウォレットの取り組みとも連携している。"
-      ],
-      "sources": [
-        {
-          "title": "IETF OAuth Working Group",
-          "url": "https://datatracker.ietf.org/wg/oauth/about/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ドラフトの「状態」をどこで確かめるか。",
-          "a": "IETF Datatracker。WG の段階、IESG、RFC Editor Queue、RFC 化のいずれかが分かる。",
-          "choices": ["IETF Datatracker", "OpenID Foundation の WG 一覧", "W3C の勧告一覧", "FIDO の仕様ページ"]
-        }
-      ]
-    },
-    {
-      "id": "follow-2",
-      "chapter": "follow",
-      "text": "**OpenID Foundation** には 12 の WG がある (2026 年 12 月時点)。例: Digital Credentials Protocols (OpenID4VCI / VP)、FAPI、AuthZEN、Shared Signals、IPSIE、AAuth。",
-      "thread": [
-        "AI Identity Management は WG ではなく Community Group で、仕様は作らない。",
-        "W3C と FIDO は、Digital Credentials API (W3C) とパスキー仕様 (FIDO) の動きを追う場。"
-      ],
-      "sources": [
-        {
-          "title": "OpenID Foundation Working Groups",
-          "url": "https://openid.net/wg/"
-        },
-        {
-          "title": "Digital Credentials (W3C Working Draft)",
-          "url": "https://www.w3.org/TR/digital-credentials/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "OpenID4VCI と OpenID4VP は OpenID Foundation のどの WG が扱うか。",
-          "a": "Digital Credentials Protocols (DCP) WG。",
-          "choices": ["Digital Credentials Protocols WG", "Financial-grade API の WG", "Authorization API の WG", "Shared Signals の WG"]
-        }
-      ]
-    },
-    {
-      "id": "follow-3",
-      "chapter": "follow",
-      "text": "**会議** で議論に触れる。\n\nIIW: 年 2 回のアンカンファレンス (マウンテンビュー)\nOSW: OAuth のセキュリティが主題 (2026 年は 5 月にライプツィヒ)\nIdentiverse: 次回は 2027 年 6 月 28 日〜7 月 1 日 (ラスベガス)",
-      "thread": [
-        "IIW は発表者なし。参加者がその場でセッションを立てる。次は 2027 年 4 月 27〜29 日。",
-        "OSW は査読付きの技術発表とアンカンファレンスの組み合わせ。製品宣伝は禁止。"
-      ],
-      "sources": [
-        {
-          "title": "Internet Identity Workshop",
-          "url": "https://internetidentityworkshop.com/"
-        },
-        {
-          "title": "OAuth Security Workshop",
-          "url": "https://oauth.secworkshop.events/"
-        },
-        {
-          "title": "Identiverse",
-          "url": "https://identiverse.com/"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "IIW と OSW の形式の違いは。",
-          "a": "IIW は発表者のいないアンカンファレンス。OSW は査読された技術講演とアンカンファレンスの組み合わせ。",
-          "choices": ["IIW は発表者なし、OSW は査読講演と併用", "IIW は査読講演のみ、OSW は発表者なし", "どちらも製品宣伝が中心の大規模展示会", "どちらも年 1 回のオンライン限定開催"]
-        }
-      ]
+     "q": "ベアラートークンの弱点として正しいものはどれか。",
+     "a": "ベアラートークンは提示した者を区別しない。署名が必要になるのは送信者制約付きの方式で、有効期限は設定できる。",
+     "choices": [
+      "トークンを入手した者が誰でも、そのまま使える",
+      "有効期限を設定できないため、永久に使える",
+      "使うたびにクライアントの秘密鍵で署名が必要になる",
+      "HTTPS を使っていても必ず盗聴される"
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "sender-constrained-2",
+   "chapter": "sender-constrained",
+   "status": "draft",
+   "text": "DPoP では、クライアントが**要求ごとに** `DPoP` ヘッダーで証明 JWT を送る。アクセストークンには公開鍵のサムプリント (`cnf` の `jkt`) が入り、リソースサーバーは証明の鍵がそれと一致するか確かめる。",
+   "thread": [
+    "証明 JWT のヘッダーは `typ` が `dpop+jwt`、公開鍵は `jwk`。クレームは `htm` (HTTP メソッド)、`htu` (URI)、`iat`、`jti`、トークン提示時は `ath` (トークンのハッシュ)。",
+    "`jti` でリプレイを検出し、`htm` と `htu` で別の要求への使い回しを防ぐ。",
+    "トークンは `Authorization: DPoP <token>` で送る。DPoP に結び付いたトークンを Bearer として提示された場合、リソースサーバーは拒否しなければならない。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9449 Section 4.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9449#section-4.2",
+     "note": "証明 JWT のヘッダーとクレーム"
+    },
+    {
+     "title": "RFC 9449 Section 6.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9449#section-6.1",
+     "note": "cnf と jkt による結び付け"
+    },
+    {
+     "title": "RFC 9449 Section 7",
+     "url": "https://www.rfc-editor.org/rfc/rfc9449#section-7",
+     "note": "DPoP スキームと Bearer 提示の拒否"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "DPoP で、盗まれたアクセストークンが使えなくなる理由はどれか。",
+     "a": "トークンの `cnf` の `jkt` が公開鍵のサムプリントなので、対応する秘密鍵を持たない者は有効な証明を作れない。1 回限りでも暗号化でも IP 照合でもない。",
+     "choices": [
+      "要求ごとの証明 JWT を作るには、トークンに結び付いた秘密鍵が要る",
+      "アクセストークンが 1 回の使用で必ず失効する",
+      "トークンが暗号化され、クライアントしか読めない",
+      "リソースサーバーが送信元 IP アドレスを固定で照合する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sender-constrained-3",
+   "chapter": "sender-constrained",
+   "status": "draft",
+   "text": "mTLS (RFC 8705) は、アクセストークンを**クライアント証明書**に結び付ける。トークンの `cnf` に証明書の DER の SHA-256 ハッシュ (`x5t#S256`) を入れ、リソースサーバーは TLS で提示された証明書と照合する。",
+   "thread": [
+    "不一致なら 401 と `invalid_token` を返す。",
+    "RFC 8705 は 2 つを定める。クライアント認証 (PKI 方式・自己署名方式) と、証明書に結び付いたトークン。両者は別物で、併用は必須ではない。",
+    "DPoP はアプリケーション層で要求ごとに証明を送る仕組み、mTLS は TLS で提示する証明書に結び付ける仕組み。FAPI 2.0 はどちらかを要求する (次の章)。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8705 Section 3",
+     "url": "https://www.rfc-editor.org/rfc/rfc8705#section-3",
+     "note": "証明書に結び付いたアクセストークン"
+    },
+    {
+     "title": "RFC 8705 Section 3.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc8705#section-3.1",
+     "note": "x5t#S256 の計算"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 8705 の証明書結び付きトークンで、トークンに入れる値は何か。",
+     "a": "`cnf` に `x5t#S256` を入れる。`jkt` は DPoP (RFC 9449) の方式で、混同しやすい。秘密鍵をトークンに入れることはない。",
+     "choices": [
+      "クライアント証明書の DER の SHA-256 ハッシュ (`x5t#S256`)",
+      "クライアント証明書の秘密鍵そのもの",
+      "クライアントの IP アドレスのハッシュ",
+      "公開鍵の JWK サムプリント (`jkt`)"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fapi-1",
+   "chapter": "fapi",
+   "status": "draft",
+   "text": "FAPI 2.0 Security Profile は、**金融など高価値のデータを扱う API 向けの OAuth プロファイル**。OpenID Foundation で Final (2025-02-22)。選択肢が多い OAuth の設定を、安全な組み合わせに絞る。",
+   "thread": [
+    "必須にするのは PAR (RFC 9126)、S256 の PKCE、送信者制約付きアクセストークン (mTLS か DPoP)、クライアント認証 (mTLS か `private_key_jwt`)、応答の `iss` の検証。",
+    "署名アルゴリズムは PS256・ES256・EdDSA (Ed25519) に限り、`none` は禁止。",
+    "FAPI 1.0 から、JARM などを外し、PAR と PKCE を軸にした。"
+   ],
+   "sources": [
+    {
+     "title": "FAPI 2.0 Security Profile (Final)",
+     "url": "https://openid.net/specs/fapi-security-profile-2_0-final.html",
+     "note": "状態・必須要件・FAPI 1.0 からの変更点 (5.3、5.4.1、5.5)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "FAPI 2.0 Security Profile が要求していないのはどれか。",
+     "a": "FAPI 2.0 は応答を認可コードのみにし、フロントチャネルで ID トークンを返さない。残る 3 つは必須要件。",
+     "choices": [
+      "ID トークンを認可応答のフロントチャネルで返すこと",
+      "送信者制約付きのアクセストークンを使うこと",
+      "PKCE を S256 で使うこと",
+      "PAR で認可リクエストを送ること"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fapi-2",
+   "chapter": "fapi",
+   "status": "draft",
+   "text": "PAR (RFC 9126) は、認可リクエストをブラウザ経由の URL ではなく、**クライアントから認可サーバーへ直接 POST する**。返ってくる `request_uri` を認可エンドポイントに渡す。",
+   "thread": [
+    "動機は 3 つ。ブラウザ経由のパラメーターは暗号で守られず改ざんできる (完全性)、ログや Referer に漏れる (機密性)、細かい権限で URL が長くなり処理できない (サイズ)。",
+    "直接送るので、認可サーバーは画面を出す前にクライアントを認証し、不正な要求を早く拒否できる。",
+    "`request_uri` は 1 回限りの参照で、推測できない乱数を含み、要求したクライアントに結び付く。`expires_in` は短い。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9126 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9126#section-1",
+     "note": "PAR の動機と利点"
+    },
+    {
+     "title": "RFC 9126 Section 2.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9126#section-2.2",
+     "note": "request_uri と expires_in"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "PAR が避けようとしている問題はどれか。",
+     "a": "PAR は認可リクエストの経路の問題を解決する。トークンの結び付けは DPoP や mTLS の役割。",
+     "choices": [
+      "認可リクエストのパラメーターをブラウザ経由で運ぶことによる改ざんや漏えい",
+      "アクセストークンが有効期限なしで使われ続けること",
+      "リソースサーバーがトークンを Bearer として受け取ること",
+      "リフレッシュトークンが複数のクライアントで共有されること"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fapi-3",
+   "chapter": "fapi",
+   "status": "draft",
+   "text": "RAR (RFC 9396) は、scope では書けない**細かい権限**を `authorization_details` に JSON で書けるようにする。「特定の金額を特定の加盟店へ支払う」のような要求を表せる。",
+   "thread": [
+    "`authorization_details` は JSON 配列で、各要素は必須の `type` を持つ。`type` が、その要素に入れられる他のフィールドを決める。",
+    "同じ `type` を複数回入れてよい。ユーザーには要求の一部だけを許可することもできる。",
+    "`type` の意味は API の設計者と認可サーバーが決める。認可サーバーは未知の `type` を `invalid_authorization_details` で拒否する。",
+    "長い JSON は URL に入りにくいので、PAR と組み合わせることが多い。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9396 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9396#section-1",
+     "note": "scope の限界と authorization_details"
+    },
+    {
+     "title": "RFC 9396 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9396#section-2",
+     "note": "配列・type・例"
+    },
+    {
+     "title": "RFC 9126 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9126#section-1",
+     "note": "細かい権限で URL が長くなる問題"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RAR の `authorization_details` の各要素で必須のフィールドはどれか。",
+     "a": "`type` が必須で、他のフィールドはその型の定義に従う。`amount` のような金額の項目は例の中の一部で、必須ではない。",
+     "choices": [
+      "`type`",
+      "`scope`",
+      "`amount`",
+      "`locations`"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fapi-4",
+   "chapter": "fapi",
+   "status": "draft",
+   "text": "FAPI 2.0 は **PAR を前提に、認可リクエストを署名付きで運ぶ仕組み (JAR) と応答の署名 (JARM) を外した**。リダイレクト URI も PAR の中で送る。必須要件を減らして、実装を単純にした。",
+   "thread": [
+    "FAPI 1.0 では、リクエストオブジェクトの `nbf`・`exp` を使っていたが、2.0 では `request_uri` の有効期間を短くする方式に置き換えた。",
+    "`s_hash` は PKCE に置き換わった。",
+    "送信者制約は、mTLS のみから mTLS か DPoP のどちらかに広げた。"
+   ],
+   "sources": [
+    {
+     "title": "FAPI 2.0 Security Profile (Final)",
+     "url": "https://openid.net/specs/fapi-security-profile-2_0-final.html",
+     "note": "5.5 の FAPI 1.0 Part 2 との差分表"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "FAPI 1.0 から 2.0 への変更として正しいものはどれか。",
+     "a": "2.0 では DPoP も選べる。PKCE が `s_hash` の代わりになり、JAR は PAR に置き換わった。",
+     "choices": [
+      "送信者制約が mTLS のみから、mTLS か DPoP に広がった",
+      "PKCE が不要になり、`s_hash` が必須になった",
+      "PAR が廃止され、JAR に一本化された",
+      "DPoP が廃止され、mTLS のみになった"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shared-signals-1",
+   "chapter": "shared-signals",
+   "status": "draft",
+   "text": "SSO や OAuth では、ログインした時点の判断が**その後の状態変化に追随できない**。Shared Signals Framework (SSF) は、連携する相手同士が「この利用者に何が起きたか」のイベントを送り合う枠組み。",
+   "thread": [
+    "イベントを送る側が Transmitter、受ける側が Receiver。両者の間の経路を Event Stream と呼び、送るイベントの種類、配送方法、対象の主体を設定する。",
+    "主体 (subject principal) は利用者のほか、デバイスやテナント、グループなど。",
+    "SSF 1.0 は OpenID Foundation の Shared Signals ワークグループによる Standards Track 文書で、2025-08-29 付。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Shared Signals Framework 1.0",
+     "url": "https://openid.net/specs/openid-sharedsignals-framework-1_0.html",
+     "note": "枠組みの概念 (Section 2、8)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SSF の Event Stream が定めるものはどれか。",
+     "a": "Event Stream は Transmitter から Receiver へのイベントの送り方の設定。認証や OAuth のトークンの仕様ではない。",
+     "choices": [
+      "送るイベントの種類、配送方法、対象の主体",
+      "利用者のパスワードの強度",
+      "アクセストークンの署名アルゴリズム",
+      "認可コードの有効期間"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shared-signals-2",
+   "chapter": "shared-signals",
+   "status": "draft",
+   "text": "SSF のイベントは **Security Event Token (SET)** という JWT で運ぶ。配送は 2 通りで、Transmitter が送りつける push (RFC 8935) と、Receiver が取りに行く poll (RFC 8936)。",
+   "thread": [
+    "SET のヘッダーは `typ` を `secevent+jwt` にし、イベントは `events` クレームに入れる。主体は `sub_id` で表す。`sub` と `exp` は入れない。",
+    "Transmitter の設定は `/.well-known/ssf-configuration` で見つけられる。",
+    "Receiver は理解できないフィールドを無視する。"
+   ],
+   "sources": [
+    {
+     "title": "SSF 1.0 Section 4",
+     "url": "https://openid.net/specs/openid-sharedsignals-framework-1_0.html",
+     "note": "SET の形式 (4.1、4.2)"
+    },
+    {
+     "title": "SSF 1.0 Section 6",
+     "url": "https://openid.net/specs/openid-sharedsignals-framework-1_0.html",
+     "note": "push と poll"
+    },
+    {
+     "title": "SSF 1.0 Section 7",
+     "url": "https://openid.net/specs/openid-sharedsignals-framework-1_0.html",
+     "note": "Transmitter の探索"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SSF の poll 配送の説明として正しいものはどれか。",
+     "a": "poll は RFC 8936 で、Receiver が取りに行く。Transmitter が POST するのは push (RFC 8935)。",
+     "choices": [
+      "Receiver が、Transmitter の用意したエンドポイントから SET を取得する",
+      "Transmitter が、Receiver のエンドポイントへ SET を POST する",
+      "ブラウザがリダイレクトで SET を運ぶ",
+      "Receiver と Transmitter が WebSocket で常時接続する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shared-signals-3",
+   "chapter": "shared-signals",
+   "status": "draft",
+   "text": "CAEP (Continuous Access Evaluation Profile) は、**ログイン後もアクセス可否を評価し続ける**ためのイベント群。セッション失効、トークンのクレーム変更、認証情報の変更などを知らせる。",
+   "thread": [
+    "主な型は Session Revoked、Token Claims Change、Credential Change、Assurance Level Change、Device Compliance Change。",
+    "例: ユーザーが複数の地域から同時にアクセスしてポリシー違反になったら、Session Revoked で相手のセッションを終わらせる。",
+    "例: デバイスが信頼する場所を出て非準拠になったら、Device Compliance Change を送る。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID CAEP 1.0",
+     "url": "https://openid.net/specs/openid-caep-1_0.html",
+     "note": "イベント型と例 (Section 3)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "CAEP の Session Revoked が表すものはどれか。",
+     "a": "3 つ目以降はアカウントの危険に関する RISC 側のイベント (漏えいは Credential Compromise、削除は Account Purged、再割り当ては Identifier Recycled)。",
+     "choices": [
+      "対象の主体のセッションが失効したこと",
+      "パスワードが漏えいしたこと",
+      "アカウントが完全に削除されたこと",
+      "メールアドレスが別の人に割り当てられたこと"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "shared-signals-4",
+   "chapter": "shared-signals",
+   "status": "draft",
+   "text": "RISC (Risk Incident Sharing and Coordination) は、**アカウントに起きた危険をほかのサービスに知らせる**イベント群。連携先が自分のところの対応 (再認証、凍結など) を取れる。",
+   "thread": [
+    "例: Account Disabled (理由に `hijacking` など)、Account Purged、Credential Compromise (`credential_type` が必須)、Identifier Changed、Identifier Recycled、Recovery Activated。",
+    "Identifier Changed は、その識別子 (メールや電話) の権威を持つ側だけが送るべきとされる。",
+    "RISC 側の Sessions Revoked は非推奨で、新規の実装は CAEP の `session-revoked` を使う。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID RISC Profile 1.0",
+     "url": "https://openid.net/specs/openid-risc-1_0.html",
+     "note": "イベント型と非推奨の注記 (Section 2)"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "新規実装でセッションの失効を伝えるときに使うべきなのはどれか。",
+     "a": "RISC の Sessions Revoked は非推奨で、CAEP の `session-revoked` を使う。Account Purged はアカウント削除、Credential Change は認証情報の変更を表す。",
+     "choices": [
+      "CAEP の `session-revoked`",
+      "RISC の Sessions Revoked",
+      "RISC の Account Purged",
+      "CAEP の Credential Change"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wallets-1",
+   "chapter": "wallets",
+   "status": "draft",
+   "text": "検証可能な資格情報 (Verifiable Credential, VC) のモデルは、**発行者が発行し、保持者が持ち、検証者に提示する**3 者。従来の ID 連携と違い、提示の主導権が保持者にある。",
+   "thread": [
+    "W3C VC Data Model 2.0 は 2025-05-15 に W3C 勧告 (Recommendation) になった。",
+    "資格情報は改ざん検出でき、作成者を暗号で検証できる。保持者が複数の資格情報から作る提示 (presentation) も同様。",
+    "データモデルの仕様なので、保護の方法は別の仕様で与える。JOSE / COSE で包む方式と、Data Integrity で埋め込む方式がある。"
+   ],
+   "sources": [
+    {
+     "title": "W3C Verifiable Credentials Data Model v2.0",
+     "url": "https://www.w3.org/TR/vc-data-model-2.0/#ecosystem-overview",
+     "note": "状態・3 者の役割"
+    },
+    {
+     "title": "W3C VC Data Model 2.0 Securing mechanisms",
+     "url": "https://www.w3.org/TR/vc-data-model-2.0/#securing-mechanisms",
+     "note": "保護の仕組み"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "VC のモデルで、検証者に資格情報を提示するのは誰か。",
+     "a": "保持者が提示する。発行者は発行する側、検証者は受け取って検証する側。",
+     "choices": [
+      "保持者 (Holder)",
+      "発行者 (Issuer)",
+      "検証者 (Verifier)",
+      "認可サーバー"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wallets-2",
+   "chapter": "wallets",
+   "status": "draft",
+   "text": "SD-JWT (RFC 9901) は、**JWT の一部の項目だけを選んで見せる**選択的開示の形式。発行者は各項目を「ソルト付きハッシュ」に置き換えて署名し、保持者が見せる項目の中身 (Disclosure) だけを添える。",
+   "thread": [
+    "検証者は、受け取った Disclosure のハッシュを署名された JWT の中のダイジェストと照合する。隠した項目は照合の対象にならない。",
+    "Disclosure は [salt, 名前, 値] の JSON 配列を base64url にしたもの。形式は `<JWT>~<Disclosure>~...~` で、末尾にキー束縛 JWT (KB-JWT) を付けられる。",
+    "KB-JWT は、保持者の鍵 (`cnf`) を持つことを証明し、`aud`・`nonce`・`sd_hash` を含む。盗んだ SD-JWT の使い回しを防ぐ。",
+    "RFC 9901 は 2025 年 11 月の Proposed Standard。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9901 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc9901#section-1",
+     "note": "ソルト付きハッシュによる選択的開示"
+    },
+    {
+     "title": "RFC 9901 Section 4",
+     "url": "https://www.rfc-editor.org/rfc/rfc9901#section-4",
+     "note": "Disclosure・形式・KB-JWT"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SD-JWT で検証者が、開示された項目を信頼できる理由はどれか。",
+     "a": "発行者の署名はダイジェストを含む JWT にあり、開示された中身のハッシュと照合する。暗号化も保持者の署名も問い合わせも不要。",
+     "choices": [
+      "Disclosure のハッシュが、発行者の署名付き JWT のダイジェストと一致する",
+      "Disclosure が保持者によって暗号化されている",
+      "保持者がその項目に独自の署名を付けている",
+      "検証者が発行者に毎回問い合わせて確認する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wallets-3",
+   "chapter": "wallets",
+   "status": "draft",
+   "text": "OpenID4VCI は、**ウォレットが発行者から資格情報を受け取る**ための API。OpenID Foundation の Final (2025-09-16)。OAuth 2.0 を土台に、資格情報の発行者がリソースサーバーの役割を担う。",
+   "thread": [
+    "発行者は Credential Offer を QR コードなどでウォレットに渡す。値渡し (`credential_offer`) と参照 (`credential_offer_uri`) のどちらか。",
+    "ウォレットは Credential Endpoint に要求する。保持者の鍵への結び付けには、`aud` と `nonce` (`c_nonce`) を含む proof を使う。",
+    "OAuth の拡張として、Pre-Authorized Code グラント、RFC 9396 の `openid_credential` タイプ、`issuer_state` を加える。PKCE と PAR は推奨。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID4VCI 1.0 Section 4",
+     "url": "https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-4",
+     "note": "Credential Offer"
+    },
+    {
+     "title": "OpenID4VCI 1.0 Section 8",
+     "url": "https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-8",
+     "note": "Credential Endpoint と proof"
+    },
+    {
+     "title": "OpenID4VCI 1.0 Section 3.2",
+     "url": "https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html#section-3.2",
+     "note": "OAuth との関係"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OpenID4VCI での発行者の OAuth 上の役割はどれか。",
+     "a": "ウォレットが OAuth クライアントで、発行者の Credential Endpoint が保護されたリソース。認可サーバーは別の主体でもよい。",
+     "choices": [
+      "リソースサーバー",
+      "OAuth クライアント",
+      "リソースオーナー",
+      "検証者"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wallets-4",
+   "chapter": "wallets",
+   "status": "draft",
+   "text": "OpenID4VP は、**検証者が資格情報を要求し、ウォレットが提示する**プロトコル。OpenID Foundation の Final (2025-07-09)。要求は DCQL (Digital Credentials Query Language) という JSON で書く。",
+   "thread": [
+    "応答は `vp_token` で、1 つ以上の提示を含む。アクセストークンではなく提示が返る。",
+    "形式に依存せず、W3C VC、ISO mdoc (ISO/IEC 18013-5)、IETF の SD-JWT VC に対応するプロファイルがある。",
+    "`direct_post` はウォレットが HTTPS で応答を POST する方式で、別端末の流れや大きな応答に向く。",
+    "ブラウザ経由で呼ぶ Digital Credentials API は、次の章 (ブラウザ) で扱う。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID4VP 1.0 Section 6",
+     "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#section-6",
+     "note": "DCQL"
+    },
+    {
+     "title": "OpenID4VP 1.0 Section 8",
+     "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#section-8",
+     "note": "vp_token と応答モード"
+    },
+    {
+     "title": "OpenID4VP 1.0 Appendix B",
+     "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#appendix-B",
+     "note": "形式ごとのプロファイル"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OpenID4VP で、ウォレットが検証者に返すのは何か。",
+     "a": "`vp_token` に 1 つ以上の提示が入る。この応答はアクセストークンの代わりに返る。",
+     "choices": [
+      "資格情報の提示を含む `vp_token`",
+      "発行者の秘密鍵",
+      "利用者のパスワードのハッシュ",
+      "認可サーバーが発行したリフレッシュトークン"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wallets-5",
+   "chapter": "wallets",
+   "status": "draft",
+   "text": "mDL (モバイル運転免許証) は、ISO/IEC 18013-5 が定める**スマートフォン上の運転免許証**。ウォレットと検証用リーダー、リーダーと発行機関の間のインターフェースを定め、データの出所と完全性の検証を可能にする。",
+   "thread": [
+    "初版は 2021 年 9 月の発行。ISO のページでは「改訂予定の国際規格」の段階 (2024-12-10 時点) と表示されている。原文は有料のため、ここでは ISO の概要ページの記述の範囲で書く。",
+    "範囲外: 保持者の同意の取得方法、mDL データと秘密鍵の保管の要件。",
+    "OpenID4VP は、mdoc (ISO/IEC 18013-5) をその提示形式の 1 つとして扱う。"
+   ],
+   "sources": [
+    {
+     "title": "ISO/IEC 18013-5:2021",
+     "url": "https://www.iso.org/standard/69084.html",
+     "note": "範囲・発行年・状態"
+    },
+    {
+     "title": "OpenID4VP 1.0 Appendix B",
+     "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html#appendix-B",
+     "note": "mdoc のプロファイル"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ISO/IEC 18013-5 が範囲外としているものはどれか。",
+     "a": "同意の取得方法は範囲外。ほかの 3 つは、ISO のページが範囲として挙げている。",
+     "choices": [
+      "保持者の同意を得る方法",
+      "mDL と mDL リーダーの間のインターフェース",
+      "mDL データの出所の認証",
+      "mDL データの完全性の検証"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wallets-6",
+   "chapter": "wallets",
+   "status": "draft",
+   "text": "EU デジタル ID ウォレットは、**EU 加盟国が市民に提供するウォレット**。規則 (EU) 2024/1183 が根拠で、欧州委員会は「2026 年末までに」提供されると説明している。",
+   "thread": [
+    "利用者は共有する情報を選べ、各国の eID から登録し、運転免許証や卒業証書などと結び付けられる。",
+    "設計の共通の土台は Architecture and Reference Framework (ARF)。確認した最新は v3.0.0 (2026-07-21)。",
+    "使う形式やプロトコルの詳細は、ARF の各章の確認が要る。ここでは断定しない。"
+   ],
+   "sources": [
+    {
+     "title": "European Commission: EU Digital Identity Regulation",
+     "url": "https://digital-strategy.ec.europa.eu/en/policies/eudi-regulation",
+     "note": "規則番号・2026 年末・機能"
+    },
+    {
+     "title": "EUDI Wallet ARF",
+     "url": "https://eudi.dev/latest/",
+     "note": "ARF の位置づけと版"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "欧州委員会のページが述べる EU デジタル ID ウォレットの機能はどれか。",
+     "a": "利用者が第三者と共有する情報を選べる。ほかの選択肢は、ページに書かれていない。",
+     "choices": [
+      "共有する情報を利用者が選べる",
+      "すべての情報を常に発行者に報告する",
+      "加盟国ごとに別々の規則に従う",
+      "利用者の生体情報を中央で保管する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "browser-identity-1",
+   "chapter": "browser-identity",
+   "status": "draft",
+   "text": "従来のフェデレーションの一部は、**サードパーティ Cookie に依存**していた。ブラウザがそれを使わない方向に進むと、その仕組みが動かなくなる。FedCM は、その代わりのブラウザ API。",
+   "thread": [
+    "FedCM の仕様は、サードパーティ Cookie の廃止が一部のフェデレーション設計の土台を取り除く、と導入に書いている。",
+    "ブラウザが仲介し、利用者が許可するまで、RP も IdP も接続を知らない。RP は取得結果を直接見られない。",
+    "状態: W3C の /TR/ ページは First Public Working Draft (2024-08-20 と表示)。Editor's Draft は 2026-10-21。まだ勧告ではない。"
+   ],
+   "sources": [
+    {
+     "title": "FedCM (W3C)",
+     "url": "https://www.w3.org/TR/fedcm/#introduction",
+     "note": "目的と状態"
+    },
+    {
+     "title": "FedCM Editor's Draft",
+     "url": "https://w3c-fedid.github.io/FedCM/",
+     "note": "版と Cookie の扱い"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "FedCM が出てきた背景として正しいものはどれか。",
+     "a": "FedCM の導入は、サードパーティ Cookie の廃止を動機に挙げる。ほかは仕様が挙げていない。",
+     "choices": [
+      "サードパーティ Cookie に頼るフェデレーションの設計が成り立たなくなる",
+      "OAuth 2.0 のアクセストークンが廃止された",
+      "パスワードの使い回しを禁止する法律ができた",
+      "TLS 1.3 でリダイレクトが禁止された"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "browser-identity-2",
+   "chapter": "browser-identity",
+   "status": "draft",
+   "text": "FedCM では、RP が `navigator.credentials.get()` に `identity` を渡し、**ブラウザがアカウント選択を出す**。利用者が許可すると、ブラウザが IdP のアサーションエンドポイントへ POST して、トークンを RP に返す。",
+   "thread": [
+    "RP は IdP の `configURL`、`clientId`、`nonce` を渡す。ブラウザは IdP の設定ファイルを取り、Cookie 付きでアカウント一覧を取る。",
+    "IdP のログイン状態は、ブラウザが IdP ごとに `logged-in` などの値で持つ (`Set-Login` ヘッダーや `navigator.login.setStatus()` で更新)。",
+    "RP は後から `disconnect()` で接続を取り消せる。",
+    "取得時に送る Cookie は、パーティションされていない `SameSite=None` のものだけ。"
+   ],
+   "sources": [
+    {
+     "title": "FedCM Section 2.3",
+     "url": "https://www.w3.org/TR/fedcm/#browser-api-identity-credential-interface",
+     "note": "資格情報フロー"
+    },
+    {
+     "title": "FedCM Section 2.1",
+     "url": "https://www.w3.org/TR/fedcm/#browser-api-login-status",
+     "note": "ログイン状態 API"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "FedCM のフローで、アカウントを選ぶ画面を出すのは誰か。",
+     "a": "ブラウザが仲介し、利用者の許可を得る。RP や IdP が画面を出すと、許可前に利用者を特定できてしまう。",
+     "choices": [
+      "ブラウザ (ユーザーエージェント)",
+      "RP のサーバー",
+      "IdP のサーバー",
+      "認可サーバーの管理者"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "browser-identity-3",
+   "chapter": "browser-identity",
+   "status": "draft",
+   "text": "Digital Credentials API は、**ウェブサイトが運転免許証などの資格情報を、ブラウザ経由で要求・受け取る**ための API。形式に依存しない。",
+   "thread": [
+    "サイトは `navigator.credentials.get()` で提示を要求し、`create()` で発行を受ける。ブラウザが選択画面を出し、利用者を操作の主体にする。",
+    "設計上、要求は検査できるよう暗号化せず、応答はブラウザには不透明で、ユーザー操作が必要。",
+    "OpenID4VP はこの API 経由の呼び出しを付録 A で扱う。",
+    "状態: W3C の Working Draft (2026-12-04 版)。"
+   ],
+   "sources": [
+    {
+     "title": "Digital Credentials (W3C)",
+     "url": "https://www.w3.org/TR/digital-credentials/",
+     "note": "目的・設計・状態"
+    },
+    {
+     "title": "OpenID4VP 1.0",
+     "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html",
+     "note": "Appendix A で DC API を扱うこと"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Digital Credentials API の説明として正しいものはどれか。",
+     "a": "ブラウザが選択画面を出して仲介する。形式に依存せず、API は `credentials.get()` と `create()` を使う。",
+     "choices": [
+      "資格情報の提示や発行を、ブラウザが仲介する API",
+      "サードパーティ Cookie を復活させる API",
+      "OAuth のアクセストークンを暗号化する API",
+      "パスキーの登録を禁止する API"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ai-agents-1",
+   "chapter": "ai-agents",
+   "status": "draft",
+   "text": "MCP (Model Context Protocol) の認可は、**HTTP の MCP サーバーを OAuth のリソースサーバー、MCP クライアントを OAuth クライアントとして扱う**。新しい認可を作らず、既存の OAuth を組み合わせる。",
+   "thread": [
+    "認可は OPTIONAL。HTTP 系のトランスポートは本仕様に従うべき (SHOULD) で、STDIO は従わず環境から資格情報を取る。",
+    "土台は OAuth 2.1 の IETF ドラフト (確認した 2025-11-25 版は draft-ietf-oauth-v2-1-13)、RFC 8414、RFC 9728 など。OAuth 2.1 は RFC になっていない。",
+    "本章は 2025-11-25 版の仕様に基づく。"
+   ],
+   "sources": [
+    {
+     "title": "MCP Authorization (2025-11-25)",
+     "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization",
+     "note": "役割・要件・標準との関係"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "MCP の認可仕様で、MCP サーバーの OAuth 上の役割はどれか。",
+     "a": "MCP サーバーはトークンを受けるリソースサーバー。MCP クライアントが OAuth クライアント。",
+     "choices": [
+      "リソースサーバー",
+      "OAuth クライアント",
+      "認可サーバー",
+      "リソースオーナー"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ai-agents-2",
+   "chapter": "ai-agents",
+   "status": "draft",
+   "text": "クライアントは事前に認可サーバーを知らない。MCP サーバーは **RFC 9728 の保護リソースメタデータ**で、`authorization_servers` を教える。401 の `WWW-Authenticate` の `resource_metadata` か、well-known の URI で見つける。",
+   "thread": [
+    "RFC 9728 は、リソースサーバーが能力と関連する認可サーバーを機械可読に公開する標準の方法を与える。",
+    "MCP サーバーは RFC 9728 を実装しなければならず、`authorization_servers` に 1 つ以上を入れる。クライアントも、これで認可サーバーを探さなければならない。",
+    "認可サーバーのメタデータは RFC 8414 か OpenID Connect Discovery で取る。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 9728 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9728#section-2",
+     "note": "authorization_servers"
+    },
+    {
+     "title": "RFC 9728 Section 5",
+     "url": "https://www.rfc-editor.org/rfc/rfc9728#section-5",
+     "note": "WWW-Authenticate の resource_metadata"
+    },
+    {
+     "title": "MCP Authorization (2025-11-25)",
+     "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#authorization-server-discovery",
+     "note": "探索の要件"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "MCP クライアントは、認可サーバーをどうやって見つけるか。",
+     "a": "MCP 仕様は RFC 9728 の保護リソースメタデータでの探索を求める。",
+     "choices": [
+      "MCP サーバーの保護リソースメタデータの `authorization_servers` から",
+      "クライアントに固定された認可サーバーの URL から",
+      "ユーザーが毎回 URL を入力して",
+      "DNS の TXT レコードから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ai-agents-3",
+   "chapter": "ai-agents",
+   "status": "draft",
+   "text": "MCP クライアントは、認可要求とトークン要求に **`resource` パラメーター (RFC 8707) を必ず付け**、トークンの宛先を MCP サーバーに固定する。MCP サーバーは、自分宛てでないトークンを受けてはならない。",
+   "thread": [
+    "RFC 8707 の目的は、トークンを特定のリソースに限定すること。特定リソース向けのトークンは、別のリソースに持ち込んで使えない。",
+    "MCP サーバーは、受けたトークンが自分宛てか検証しなければならず、ほかのトークンを受けたり転送したりしてはならない。",
+    "上流の API を呼ぶ場合、受けたトークンをそのまま渡さず (passthrough の禁止)、上流の認可サーバーが別に発行したトークンを使う。",
+    "トークンが素通しされると、下流の API が MCP サーバー由来と誤信する confused deputy が起きうる。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8707 Section 2",
+     "url": "https://www.rfc-editor.org/rfc/rfc8707#section-2",
+     "note": "resource パラメーターと audience の制限"
+    },
+    {
+     "title": "MCP Authorization: Access Token Privilege Restriction",
+     "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#access-token-privilege-restriction",
+     "note": "宛先検証と passthrough の禁止"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "MCP サーバーが上流の API を呼ぶとき、受け取ったトークンの扱いとして正しいものはどれか。",
+     "a": "MCP 仕様は passthrough を禁止し、上流には別に発行されたトークンを使うと定める。",
+     "choices": [
+      "そのまま渡さず、上流向けに別のトークンを使う",
+      "そのまま上流の API に渡して、権限を引き継ぐ",
+      "受け取ったトークンを上流のクエリ文字列に付ける",
+      "宛先の検証を省いて、どの宛先のトークンも受ける"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "ai-agents-4",
+   "chapter": "ai-agents",
+   "status": "draft",
+   "text": "MCP クライアントとサーバーに事前の関係がないのが普通なので、MCP は**Client ID Metadata Documents (CIMD)** を使う。HTTPS の URL を `client_id` にし、その先の JSON にクライアントの情報を置く。",
+   "thread": [
+    "優先順位は、事前登録の情報、CIMD (認可サーバーが `client_id_metadata_document_supported` で示した場合)、動的クライアント登録 (RFC 7591)、手入力。",
+    "動的クライアント登録は MAY で、以前の版との互換のために残っている。",
+    "CIMD は IETF のドラフト (draft-ietf-oauth-client-id-metadata-document-00)。認可サーバーが URL を取得するので SSRF への注意が要る。",
+    "localhost のリダイレクト URI は、CIMD だけでは成りすましを防げない。"
+   ],
+   "sources": [
+    {
+     "title": "MCP Authorization: Client Registration Approaches",
+     "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#client-registration-approaches",
+     "note": "優先順位"
+    },
+    {
+     "title": "MCP Authorization: Client ID Metadata Document Security",
+     "url": "https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#client-id-metadata-document-security",
+     "note": "SSRF と localhost の注意"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "CIMD で `client_id` に使うのはどれか。",
+     "a": "HTTPS で path を持つ URL を `client_id` とし、その JSON を認可サーバーが取りに行く。",
+     "choices": [
+      "クライアントのメタデータを置いた HTTPS の URL",
+      "認可サーバーが連番で発行した数字",
+      "クライアントの IP アドレス",
+      "利用者のメールアドレス"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pqc-1",
+   "chapter": "pqc",
+   "status": "draft",
+   "text": "NIST は 2024-08-13 に**耐量子の 3 つの規格**を出した。FIPS 203 (ML-KEM)、FIPS 204 (ML-DSA)、FIPS 205 (SLH-DSA)。量子計算機でも破られにくいと考えられている方式。",
+   "thread": [
+    "NIST は、ML-DSA、SLH-DSA、ML-KEM が大半の導入の基礎になるとし、「今から使える、使うべき」と述べている。",
+    "別の方式 HQC と Falcon も、標準化に向けて選定されて進行中。"
+   ],
+   "sources": [
+    {
+     "title": "NIST PQC プロジェクト",
+     "url": "https://csrc.nist.gov/projects/post-quantum-cryptography",
+     "note": "3 規格と NIST の見解"
+    },
+    {
+     "title": "FIPS 203",
+     "url": "https://csrc.nist.gov/pubs/fips/203/final",
+     "note": "公開日"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "2024 年に NIST が出した耐量子規格の組み合わせとして正しいものはどれか。",
+     "a": "2024-08-13 に FIPS 203 (ML-KEM)、204 (ML-DSA)、205 (SLH-DSA) が発行された。",
+     "choices": [
+      "FIPS 203・204・205",
+      "FIPS 140-3・186-5・197",
+      "FIPS 180-4・202・198",
+      "FIPS 201-3・203・206"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pqc-2",
+   "chapter": "pqc",
+   "status": "draft",
+   "text": "3 つは役割が違う。**ML-KEM は鍵の共有 (KEM)**、**ML-DSA と SLH-DSA は署名**。認証との関係が深いのは署名で、署名者の認証と改ざん検出に使う。",
+   "thread": [
+    "ML-KEM は、2 者が公開された経路で共有秘密鍵を合意するための方式。安全性は Module-LWE の困難さに基づく。",
+    "ML-DSA は署名の生成と検証で、改ざん検出・署名者の認証・否認防止を提供する。",
+    "SLH-DSA は SPHINCS+ に基づくステートレスなハッシュベース署名。",
+    "JWT や WebAuthn などへの組み込みの状態は、本稿では確かめていないので断定しない。"
+   ],
+   "sources": [
+    {
+     "title": "FIPS 203",
+     "url": "https://csrc.nist.gov/pubs/fips/203/final",
+     "note": "ML-KEM の目的"
+    },
+    {
+     "title": "FIPS 204",
+     "url": "https://csrc.nist.gov/pubs/fips/204/final",
+     "note": "ML-DSA の目的"
+    },
+    {
+     "title": "FIPS 205",
+     "url": "https://csrc.nist.gov/pubs/fips/205/final",
+     "note": "SLH-DSA の由来"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ML-KEM の用途はどれか。",
+     "a": "ML-KEM は鍵カプセル化メカニズム。署名は ML-DSA と SLH-DSA。",
+     "choices": [
+      "2 者が共有秘密鍵を合意する",
+      "ドキュメントにデジタル署名する",
+      "パスワードをハッシュ化して保存する",
+      "ワンタイムパスワードを生成する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pqc-3",
+   "chapter": "pqc",
+   "status": "draft",
+   "text": "NIST IR 8547 は、**量子に脆弱な方式から耐量子の方式へ移る方針**を示す。最終版は 2026 年 10 月。移行の期限の数値は、本文を確かめられていないので書かない。",
+   "thread": [
+    "文書は、量子に脆弱な既存の標準と、移行先の耐量子の標準を整理するもの。",
+    "最終版は米国の大統領令 14412 と OMB メモ M-26-15 を支える位置づけ。",
+    "FIPS 203 のページには、修正予定の問題があるという注記 (2025-11-17 付) がある。規格の版は常に確認する。"
+   ],
+   "sources": [
+    {
+     "title": "NIST IR 8547 (Final)",
+     "url": "https://csrc.nist.gov/pubs/ir/8547/final",
+     "note": "状態・目的"
+    },
+    {
+     "title": "FIPS 203",
+     "url": "https://csrc.nist.gov/pubs/fips/203/final",
+     "note": "修正予定の注記"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "NIST IR 8547 が扱う内容はどれか。",
+     "a": "IR 8547 は耐量子の標準への移行を扱う。ほかは別の文書の範囲。",
+     "choices": [
+      "量子に脆弱な方式から耐量子の方式への移行",
+      "パスワードの長さの最小値",
+      "OAuth のトークンの有効期限",
+      "パスキーの登録手順"
+     ]
+    }
+   ]
+  }
+ ]
 }

@@ -1,0 +1,985 @@
+{
+ "id": "oidc-federation",
+ "title": "OpenID Connect とフェデレーション",
+ "icon": "🆔",
+ "color": "#e0245e",
+ "description": "OAuth をログインに使うと何が問題か、そこから OpenID Connect が何を足したかを学び、ID トークンの検証、ログアウト、SAML、フェデレーションの設計までを扱う。",
+ "level": 2,
+ "chapters": [
+  {
+   "id": "oauth-authn",
+   "title": "1. 「OAuth 認証」の何が問題か",
+   "explain": {
+    "q": "OAuth をそのままログインに使うと何が問題で、OIDC は何を足したかを説明すると？",
+    "points": [
+     "アクセストークンは「誰がログインしたか」を示さず、持っているだけでは本人の証明にならない",
+     "独自のユーザー情報 API はサービスごとに違い、トークンの発行先も確かめられない",
+     "OIDC は ID トークンと標準の取り決めを足して、認証の結果を伝える"
+    ]
+   }
+  },
+  {
+   "id": "id-token",
+   "title": "2. ID トークンとクレーム",
+   "explain": {
+    "q": "ID トークンの必須クレームと検証の要点を説明すると？",
+    "points": [
+     "必須は iss、sub、aud、exp、iat。ユーザーの識別は iss + sub の組で行う",
+     "検証は iss の完全一致、aud に自分の client_id、署名、exp、nonce",
+     "email などは識別子に使わない"
+    ]
+   }
+  },
+  {
+   "id": "flows",
+   "title": "3. OIDC のフローと Discovery",
+   "explain": {
+    "q": "OIDC のフローの選び方と、UserInfo・Discovery の役割を説明すると？",
+    "points": [
+     "基本はコードフロー。トークンはバックチャネルで受け取り、ブラウザには出さない",
+     "UserInfo は ID トークンの sub と一致を確認してから使う",
+     "Discovery は、発行者 URL から設定を取得して手動設定を減らす"
+    ]
+   }
+  },
+  {
+   "id": "logout",
+   "title": "4. ログアウト",
+   "explain": {
+    "q": "OIDC の 3 つのログアウト方式の違いと選び方を説明すると？",
+    "points": [
+     "RP-Initiated は、RP が OP のログアウトを開始する",
+     "Front-Channel はブラウザ経由で届き、サードパーティコンテンツの制限で失敗しうる",
+     "Back-Channel はサーバー同士で確実だが、OP から RP に到達できる必要がある"
+    ]
+   }
+  },
+  {
+   "id": "saml",
+   "title": "5. SAML Web SSO",
+   "explain": {
+    "q": "SAML Web SSO の流れと、SP が検証すべき点を説明すると？",
+    "points": [
+     "SP が AuthnRequest を IdP に送り、IdP が署名付きの Assertion を含む Response を POST で返す",
+     "Assertion は Issuer、Subject、Conditions、AuthnStatement を持つ XML",
+     "SP は署名、Recipient、有効期限、InResponseTo、宛先 (Audience) を検証し、再利用を防ぐ"
+    ]
+   }
+  },
+  {
+   "id": "federation-design",
+   "title": "6. SSO とフェデレーションの設計",
+   "explain": {
+    "q": "フェデレーションの設計で決めることと、NIST の FAL の考え方を説明すると？",
+    "points": [
+     "フェデレーションは、IdP と RP の信頼関係 (trust agreement) と識別子の取り決めの上に成り立つ",
+     "FAL は、Assertion の注入対策、宛先の限定、鍵と信頼の確立方法を段階で示す",
+     "アカウントのリンクは、認証済みのセッションで行い、メールで自動的に結び付けない"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "oauth-authn-1",
+   "chapter": "oauth-authn",
+   "status": "draft",
+   "text": "アクセストークンは、**誰かがログインした証拠にはなりません**。持っていれば API を呼べるだけで、トークンが誰のために、どのクライアントに向けて発行されたかは、クライアントからは分からないからです。",
+   "thread": [
+    "RFC 6749 の 10.16 は、公開クライアントがトークンの発行先を判定する方法がない点を問題にしています。攻撃者は、自分が得たトークンを、正規のクライアントに渡して成りすませます。",
+    "認証にインプリシットを使うなら、トークンが自分向けに発行されたと判定する手段 (オーディエンス制限など) が必要です (MUST)。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6749 Section 10.16",
+     "url": "https://www.rfc-editor.org/rfc/rfc6749#section-10.16",
+     "note": "トークンの流用による成りすまし"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "アクセストークンだけでログイン判定をすると危険なのはなぜか？",
+     "a": "アクセストークンには「誰向けか」を示す標準の確認手段がありません。攻撃者は、別のアプリ向けに得たトークンを渡して、他人に成りすませます。",
+     "choices": [
+      "トークンの発行先が自分のクライアントか確かめられないから",
+      "アクセストークンは常に期限切れになるから",
+      "アクセストークンは必ず暗号化されているから",
+      "認可サーバーが認証を行わないから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "oauth-authn-2",
+   "chapter": "oauth-authn",
+   "status": "draft",
+   "text": "OAuth 単体では、ログインした人の情報を得る**標準の方法がありません**。サービスごとに独自のユーザー情報 API を作ると、仕様がばらつき、実装も検証もサービスごとに必要になります。",
+   "thread": [
+    "OAuth 2.1 ドラフトは、独自のユーザー ID の API を認証の代わりに使うことは OAuth の範囲外だと断っています。",
+    "OpenID Connect Core の序文も、OAuth 2.0 は profile (追加の取り決め) なしには認証に関する情報を提供できない、と書いています。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-oauth-v2-1-17 Section 1",
+     "url": "https://datatracker.ietf.org/doc/html/draft-ietf-oauth-v2-1-17#section-1",
+     "note": "独自 API を認証の代用にするのは OAuth の範囲外 (ドラフト)"
+    },
+    {
+     "title": "OpenID Connect Core 1.0 Introduction",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#Introduction",
+     "note": "OAuth の限界と OIDC の位置づけ"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OpenID Connect の位置づけとして、Core の序文に合うのはどれか？",
+     "a": "OIDC は OAuth 2.0 の認可の仕組みの上に認証を拡張として実装します。OAuth の置き換えではありません。",
+     "choices": [
+      "OAuth 2.0 の上に認証を載せる拡張である",
+      "OAuth 2.0 を置き換える別のプロトコルである",
+      "SAML の次期バージョンである",
+      "パスワード管理の仕様である"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "oauth-authn-3",
+   "chapter": "oauth-authn",
+   "status": "draft",
+   "text": "OIDC が足したのは 4 つです。**ID トークン**、`openid` スコープ、標準のクレーム (claim) と UserInfo エンドポイント、そして Discovery です。ID トークンは、**クライアントに向けた**認証結果です。",
+   "thread": [
+    "ID トークンの aud は、クライアントの client_id を含みます。アクセストークンの宛先 (リソースサーバー) とは別です。",
+    "`openid` スコープは必須で、これが付いた認可リクエストが OIDC のリクエストになります。",
+    "この対比が、07 章の「アクセストークンはリソースサーバー向け」と地続きです。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 2",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#IDToken",
+     "note": "ID トークンの aud"
+    },
+    {
+     "title": "OpenID Connect Core 1.0 Section 3.1.2.1",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest",
+     "note": "openid スコープが必須"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OIDC の ID トークンは、誰に向けたものか？",
+     "a": "ID トークンの aud は client_id を含み、クライアントが認証結果を受け取るためのものです。API を呼ぶ通行証はアクセストークンです。",
+     "choices": [
+      "クライアント (RP) に向けた認証結果",
+      "リソースサーバーに向けた通行証",
+      "認可サーバーに向けた設定ファイル",
+      "利用者に向けた領収書"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "id-token-1",
+   "chapter": "id-token",
+   "status": "draft",
+   "text": "ID トークンは JWT で、必須のクレームは **iss、sub、aud、exp、iat** の 5 つです。誰が (iss) 誰について (sub) 誰向けに (aud) いつまで (exp) いつ (iat) 発行したかを示します。",
+   "thread": [
+    "sub は、発行者の中で一意で、再割り当てされない識別子です。長さは 255 文字までの ASCII です。",
+    "ID トークンは署名されなければなりません (MUST)。alg が none になれるのは、クライアントが事前に登録していて、かつ認可エンドポイントから ID トークンを受け取らない場合だけです。",
+    "ヘッダーの jku、jwk、x5u、x5c は使うべきでない (SHOULD NOT) とされています。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 2",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#IDToken",
+     "note": "必須クレームと署名の要件"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ID トークンの必須クレームに含まれないのはどれか？",
+     "a": "必須は iss、sub、aud、exp、iat です。nonce は、リクエストで送った場合にだけ入るクレームです。",
+     "choices": [
+      "nonce",
+      "iss",
+      "aud",
+      "exp"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "id-token-2",
+   "chapter": "id-token",
+   "status": "draft",
+   "text": "ID トークンの検証では、まず **iss の完全一致**と**aud に自分の client_id が含まれること**を確認します。他者向けのトークンや、別の発行者のトークンを受け入れないためです。",
+   "thread": [
+    "aud に見知らぬ追加の宛先が入っていたら、クライアントは拒否すべきです。",
+    "コードフローでトークンエンドポイントから TLS 越しに受け取った場合は、TLS によるサーバー検証が署名検証の代わりになりえます (MAY)。それ以外は、OP の鍵で署名を検証します。",
+    "exp を確認し、nonce を送っていたら一致を確認します。署名の既定のアルゴリズムは RS256 です。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 3.1.3.7",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation",
+     "note": "ID トークンの検証手順"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ID トークンの aud の検証として正しいのはどれか？",
+     "a": "aud には、そのトークンの宛先 (クライアント) の client_id が入ります。自分宛てでなければ受け入れません。iss は発行者 (認可サーバー) の識別子との照合に使います。",
+     "choices": [
+      "自分の client_id が含まれているか確認する",
+      "認可サーバーの URL と一致するか確認する",
+      "リダイレクト URI と一致するか確認する",
+      "リソースサーバーの URL と一致するか確認する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "id-token-3",
+   "chapter": "id-token",
+   "status": "draft",
+   "text": "**nonce** は、認可リクエストに入れた値が ID トークンにそのまま返る仕組みです。クライアントは、返った値が**自分のセッションで送ったものと一致するか**を確かめ、他所で発行されたトークンの流し込みを防ぎます。",
+   "thread": [
+    "nonce は、コードフローでは任意 (OPTIONAL)、インプリシットでは必須 (REQUIRED) です。",
+    "実装例として、Core はセッションの Cookie 値のハッシュを nonce にする方法を示しています。",
+    "ID トークンの iat は、nonce の保管期間を限定するのに使えます。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 3.1.3.7",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation",
+     "note": "nonce の一致と iat の使い道"
+    },
+    {
+     "title": "OpenID Connect Core 1.0 Section 15.5.2",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#NonceNotes",
+     "note": "nonce の実装例"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "nonce の検証で確かめるのはどれか？",
+     "a": "クライアントは、認可リクエストで送った nonce が ID トークンにそのまま返ることを確かめます。これで、別のセッション向けのトークンの流し込みに気づけます。",
+     "choices": [
+      "送った値が ID トークンに同じ値で返っている",
+      "値が毎回 6 桁の数字である",
+      "値が client_secret のハッシュである",
+      "値が認可サーバーの公開鍵で暗号化されている"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "id-token-4",
+   "chapter": "id-token",
+   "status": "draft",
+   "text": "利用者の識別には、**iss と sub の組**だけを使います。email、電話番号、preferred_username、name は、一意の識別子に使ってはなりません (MUST NOT)。変わりうるからです。",
+   "thread": [
+    "iss + sub が、Core が安定した識別子として示す唯一の組です。",
+    "Core は、発行者が email の値を別の利用者に再利用してもよい (MAY) と述べています。同じ値が別人を指すこともあれば、本人の値が変わることもあります。",
+    "アカウントの統合 (リンク) は 6 章で扱います。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 5.7",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#ClaimStability",
+     "note": "iss + sub だけが安定"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "利用者アカウントを一意に識別するキーとして正しいのは？",
+     "a": "email などは利用者が変更でき、再利用されることもあります。Core は、これらを一意の識別子に使ってはならない (MUST NOT) としています。",
+     "choices": [
+      "iss と sub の組",
+      "email",
+      "preferred_username",
+      "name"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "id-token-5",
+   "chapter": "id-token",
+   "status": "draft",
+   "text": "ID トークンの exp は、ログインセッションの長さとは**無関係**です。トークンの有効期限が切れても、利用者のログインが終わったとは限りません。認証の新しさは auth_time で確かめます。",
+   "thread": [
+    "auth_time は、max_age を使ったときは必須です。acr (認証の強さ) と amr (認証の方法) は任意です。",
+    "認証の新しさや強さが必要なら、リクエストで要求して、返った値を確認します (SHOULD)。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 2",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#IDToken",
+     "note": "exp、auth_time、acr、amr"
+    },
+    {
+     "title": "OpenID Connect Core 1.0 Section 3.1.3.7",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation",
+     "note": "acr と auth_time の確認"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "利用者が最近認証したかを確かめるのに使うクレームは？",
+     "a": "auth_time は利用者が認証した時刻です。exp はトークンの有効期限で、セッションの長さとは別物です。",
+     "choices": [
+      "auth_time",
+      "exp",
+      "iat",
+      "sub"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flows-1",
+   "chapter": "flows",
+   "status": "draft",
+   "text": "OIDC には 3 つのフロー (コード、インプリシット、ハイブリッド) がありますが、基本は**コードフロー**です。トークンが利用者のブラウザ (ユーザーエージェント) を経由せず、バックチャネルで渡るからです。",
+   "thread": [
+    "Core のフロー比較表では、コードフローはトークンをユーザーエージェントに渡さず、インプリシットは認可エンドポイントからトークンを返します。ハイブリッドは、その中間です。",
+    "インプリシットを避ける流れは OAuth と同じです。RFC 9700 は、認可レスポンスでアクセストークンを返す方式を SHOULD NOT としています。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 3",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#Authentication",
+     "note": "フローの比較"
+    },
+    {
+     "title": "RFC 9700 Section 2.1.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc9700#section-2.1.2",
+     "note": "インプリシットを使わない"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OIDC のコードフローが推奨される主な理由は？",
+     "a": "コードフローでは、ID トークンとアクセストークンはクライアントがトークンエンドポイントから直接受け取ります。",
+     "choices": [
+      "トークンがブラウザを経由せずに渡る",
+      "認可サーバーが不要になる",
+      "ID トークンが暗号化されなくなる",
+      "ログアウトが不要になる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flows-2",
+   "chapter": "flows",
+   "status": "draft",
+   "text": "認証リクエストは OAuth の認可リクエストに**`openid` スコープを必須で足したもの**です。`state` は推奨、`prompt` と `max_age` で再認証の挙動を制御できます。",
+   "thread": [
+    "`prompt` の値は none、login、consent、select_account です。`max_age=0` は `prompt=login` と同じ意味です。",
+    "id_token_hint は、以前に発行した ID トークンを、利用者の識別のヒントとして渡すために使います。",
+    "`nonce` は、コードフローでは任意で、インプリシットでは必須です。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 3.1.2.1",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#AuthRequest",
+     "note": "認証リクエストのパラメーター"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "`max_age=0` は、どの指定と同じ意味か？",
+     "a": "max_age=0 は、前回の認証を再利用せず再認証させるという意味で、prompt=login と同じです。",
+     "choices": [
+      "prompt=login",
+      "prompt=none",
+      "prompt=consent",
+      "prompt=select_account"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flows-3",
+   "chapter": "flows",
+   "status": "draft",
+   "text": "**UserInfo エンドポイント**は、アクセストークンで利用者のクレームを返す OAuth 2.0 の保護リソースです。応答の `sub` は、ID トークンの sub と**一致しなければなりません (MUST)**。違えば使ってはなりません。",
+   "thread": [
+    "profile、email、address、phone といったスコープに対応するクレームは、アクセストークンが発行される場合は UserInfo から返ります。response_type=id_token のときは ID トークンに入ります。",
+    "sub を照合するのは、別の利用者の応答が混ざって取り違える事態を防ぐためです。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Core 1.0 Section 5.3",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#UserInfo",
+     "note": "UserInfo と sub の一致"
+    },
+    {
+     "title": "OpenID Connect Core 1.0 Section 5.4",
+     "url": "https://openid.net/specs/openid-connect-core-1_0.html#ScopeClaims",
+     "note": "スコープとクレームの対応"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "UserInfo の応答を受け取ったクライアントが必ず行うことは？",
+     "a": "UserInfo の sub が ID トークンの sub と一致しない応答は使ってはなりません (MUST NOT)。",
+     "choices": [
+      "sub が ID トークンの sub と一致するか確認する",
+      "応答の署名を client_secret で検証する",
+      "email が一意であることを確認する",
+      "リフレッシュトークンを再発行する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "flows-4",
+   "chapter": "flows",
+   "status": "draft",
+   "text": "**Discovery** は、発行者 (issuer) の URL に `/.well-known/openid-configuration` を付けた場所から、OP の設定 (メタデータ) を JSON で取得する仕組みです。エンドポイントや鍵の場所を手で設定せずに済みます。",
+   "thread": [
+    "メタデータの必須項目は issuer、authorization_endpoint、token_endpoint、jwks_uri、response_types_supported などです。サーバーは openid スコープに対応しなければなりません (MUST)。",
+    "返った issuer は、取得に使った URL と**完全に一致**し、ID トークンの iss とも同じでなければなりません (MUST)。",
+    "発行者にパスがある場合は、末尾の / を取り除いた文字列にパスを付け足します。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Discovery 1.0 Section 4",
+     "url": "https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig",
+     "note": "取得 URL と応答の形式"
+    },
+    {
+     "title": "OpenID Connect Discovery 1.0 Section 3",
+     "url": "https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata",
+     "note": "メタデータの項目"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Discovery の応答の issuer について、正しいのはどれか？",
+     "a": "取得元の発行者 URL と応答の issuer が違えば、なりすましを疑って受け入れません。ID トークンの iss も同じ値になります。",
+     "choices": [
+      "取得に使った発行者 URL と完全に一致しなければならない",
+      "任意のドメインでもよい",
+      "末尾の / は常に必須である",
+      "取得後にクライアントが書き換える"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-1",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "SSO では、RP (アプリ) のログアウトだけでは OP (認証を行うサーバー) のセッションが残ります。**RP-Initiated Logout** は、RP が利用者を OP の `end_session_endpoint` に送って、OP のログアウトを開始する方式です。",
+   "thread": [
+    "パラメーターは id_token_hint (推奨)、logout_hint、client_id、post_logout_redirect_uri、state、ui_locales です。",
+    "post_logout_redirect_uri は事前登録され、完全一致でなければなりません。",
+    "OP は、id_token_hint がないとき、他に確認する手段がなければリダイレクトしてはなりません (MUST NOT)。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect RP-Initiated Logout 1.0 Section 2",
+     "url": "https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout",
+     "note": "リクエストのパラメーター"
+    },
+    {
+     "title": "OpenID Connect RP-Initiated Logout 1.0 Section 3",
+     "url": "https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RedirectionAfterLogout",
+     "note": "ログアウト後のリダイレクト"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "post_logout_redirect_uri の扱いとして正しいのは？",
+     "a": "任意の URL へ送れると、ログアウト後の画面が悪用されます。そのため事前登録した URI との完全一致で判断します。",
+     "choices": [
+      "事前登録した URI と完全一致する場合に使う",
+      "任意の URL を指定できる",
+      "ドメインが同じなら許可する",
+      "ID トークンに必ず含まれる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-2",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "OP は、ログアウト要求を受けたら、**他の RP にも通知してから**リダイレクトします。ただし、通知がすべての RP に届くとは限らないため、RP 自身のローカルログアウトは設計の選択になります。",
+   "thread": [
+    "OP は、id_token_hint のトークンを自分が発行したか検証します。セッションが新しいなら、期限切れの ID トークンも受け付けるべき (SHOULD) です。",
+    "OP は、OP 自体からもログアウトするか利用者に確認すべき (SHOULD) です。id_token_hint がないときは必ず確認しなければなりません (MUST)。",
+    "通知の方式として次の 2 つがあります。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect RP-Initiated Logout 1.0 Section 2",
+     "url": "https://openid.net/specs/openid-connect-rpinitiated-1_0.html#RPLogout",
+     "note": "OP の振る舞い"
+    },
+    {
+     "title": "OpenID Connect RP-Initiated Logout 1.0 Section 4",
+     "url": "https://openid.net/specs/openid-connect-rpinitiated-1_0.html#ValidationAndErrorHandling",
+     "note": "検証とエラー処理"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "id_token_hint がない RP-Initiated Logout で、OP がすべきことは？",
+     "a": "id_token_hint がないと誰が要求したか確かめにくいため、OP は利用者に確認しなければなりません (MUST)。",
+     "choices": [
+      "利用者にログアウトの確認を必ず取る",
+      "確認なしで自動的にログアウトする",
+      "リクエストを無視する",
+      "任意の URL にリダイレクトする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-3",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "**Front-Channel Logout** は、OP が RP の登録済み `frontchannel_logout_uri` を iframe で開き、RP がセッションを破棄する方式です。**ブラウザ頼み**なので、失敗する場合があります。",
+   "thread": [
+    "iss と sid はクエリパラメーターで、片方を送るなら両方を送らなければなりません。応答は Cache-Control: no-store です。",
+    "ブラウザがサードパーティコンテンツを制限するため、RP のセッションが消えないことがあります。仕様は防御的な実装を勧めており、Back-Channel は影響を受けないとされています。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Front-Channel Logout 1.0 Section 3",
+     "url": "https://openid.net/specs/openid-connect-frontchannel-1_0.html#OPLogout",
+     "note": "OP が iframe を描画し、iss と sid を付ける"
+    },
+    {
+     "title": "OpenID Connect Front-Channel Logout 1.0 Section 4.1",
+     "url": "https://openid.net/specs/openid-connect-frontchannel-1_0.html#ThirdPartyContent",
+     "note": "サードパーティコンテンツの制限"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Front-Channel Logout が失敗しうるのはなぜか？",
+     "a": "OP が開く iframe は RP から見てサードパーティ文脈になり、Cookie などが送られないことがあります。RP が OP に到達できない問題は Back-Channel 側の弱点です。",
+     "choices": [
+      "ブラウザがサードパーティコンテンツを制限するから",
+      "ID トークンの署名が検証できないから",
+      "RP が OP に到達できないから",
+      "logout_token が長すぎるから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-4",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "**Back-Channel Logout** は、OP が RP の `backchannel_logout_uri` へ `logout_token` を**直接 POST** する方式です。ブラウザを介さず確実ですが、RP が OP から到達できる必要があります。",
+   "thread": [
+    "logout_token には、iss、aud、iat、exp、jti、events が必須で、sub と sid の少なくとも 1 つを含みます。nonce は禁止 (PROHIBITED) で、これは ID トークンとして使い回されないようにするためです。",
+    "受け入れる側が成功なら 200 を返し、失敗なら 400 を返します。OP は 204 も成功として扱うべきです。",
+    "弱点は、ファイアウォールや NAT の内側にある RP が公開 OP から通知を受けられない点です。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Back-Channel Logout 1.0 Section 2.4",
+     "url": "https://openid.net/specs/openid-connect-backchannel-1_0.html#LogoutToken",
+     "note": "logout_token のクレーム"
+    },
+    {
+     "title": "OpenID Connect Back-Channel Logout 1.0 Section 2.6",
+     "url": "https://openid.net/specs/openid-connect-backchannel-1_0.html#Validation",
+     "note": "検証と応答"
+    },
+    {
+     "title": "OpenID Connect Back-Channel Logout 1.0 Introduction",
+     "url": "https://openid.net/specs/openid-connect-backchannel-1_0.html#Introduction",
+     "note": "長所と短所"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "logout_token に含めてはならないクレームは？",
+     "a": "nonce は禁止されています。偽造した logout_token を ID トークンとして受け入れさせる攻撃を避けるためです。",
+     "choices": [
+      "nonce",
+      "iss",
+      "jti",
+      "events"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-5",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "logout_token に **sid がない**場合、RP はその利用者の全セッションをログアウトします。そのため、RP は sid を要求する設定にもできます (`backchannel_logout_session_required`)。",
+   "thread": [
+    "RP が受けた通知への対応は、セッションの終了だけではありません。offline_access なしで発行したリフレッシュトークンは取り消すべき (SHOULD) とされ、offline_access 付きのものは通常は取り消すべきではありません。",
+    "状態はすべて明示的に渡す必要があり、RP がセッション終了の処理を自分で実装します。"
+   ],
+   "sources": [
+    {
+     "title": "OpenID Connect Back-Channel Logout 1.0 Section 2.4",
+     "url": "https://openid.net/specs/openid-connect-backchannel-1_0.html#LogoutToken",
+     "note": "sid がないときの意図"
+    },
+    {
+     "title": "OpenID Connect Back-Channel Logout 1.0 Section 2.7",
+     "url": "https://openid.net/specs/openid-connect-backchannel-1_0.html#BCActions",
+     "note": "RP の処理"
+    },
+    {
+     "title": "OpenID Connect Back-Channel Logout 1.0 Section 2.2",
+     "url": "https://openid.net/specs/openid-connect-backchannel-1_0.html#BCRegistration",
+     "note": "RP のメタデータ"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "logout_token に sid がないとき、RP はどうするか？",
+     "a": "sid がなければセッションを特定できないため、その利用者の全セッションをログアウトします。",
+     "choices": [
+      "その利用者の RP 上の全セッションをログアウトする",
+      "通知を無視する",
+      "最新のセッションだけをログアウトする",
+      "400 を返してやり直しを求める"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "saml-1",
+   "chapter": "saml",
+   "status": "draft",
+   "text": "SAML 2.0 の Web ブラウザ SSO では、**SP** (サービスを提供する側) が **AuthnRequest** を IdP (認証する側) に送り、IdP が認証して **Assertion** を含む **Response** を返します。どちらも、利用者のブラウザが運びます。",
+   "thread": [
+    "AuthnRequest は Redirect、POST、Artifact のどのバインディングでも送れます。Response は、POST か Artifact です。URL が長くなりすぎるため、Redirect は使ってはなりません (MUST NOT)。",
+    "IdP が先に Response を送る IdP-initiated も定義されています。この場合 Response に InResponseTo は付きません。",
+    "SP は RelayState で、元のリクエストとの対応付けができます。値は 80 バイトまでで、改ざんを防ぐ保護を付けるべき (SHOULD) です。"
+   ],
+   "sources": [
+    {
+     "title": "SAML 2.0 Profiles Section 4.1",
+     "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf",
+     "note": "Web ブラウザ SSO プロファイルの手順と Redirect の禁止"
+    },
+    {
+     "title": "SAML 2.0 Bindings Section 3.4.3",
+     "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf",
+     "note": "RelayState の上限と保護"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SAML Web SSO で、Response の送信に使ってはならないバインディングは？",
+     "a": "Response は署名付きの XML で長くなり、ほとんどのブラウザの URL 長の上限を超えるため、HTTP Redirect は MUST NOT です。",
+     "choices": [
+      "HTTP Redirect",
+      "HTTP POST",
+      "HTTP Artifact",
+      "SOAP"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "saml-2",
+   "chapter": "saml",
+   "status": "draft",
+   "text": "**Assertion** は、IdP が利用者について述べる XML 文書です。誰が発行したか (Issuer)、誰についてか (Subject)、いつまで・誰向けに有効か (Conditions)、どう認証したか (AuthnStatement) を持ちます。",
+   "thread": [
+    "Web SSO の Response は、少なくとも 1 つの Assertion を含み、各 Assertion に Issuer が必須です。AuthnStatement と、bearer の SubjectConfirmation も少なくとも 1 つ要ります。",
+    "bearer の SubjectConfirmationData には、Recipient (SP の ACS URL) と NotOnOrAfter を入れます。NotBefore は入れてはなりません (MUST NOT)。",
+    "AudienceRestriction に、SP の識別子を入れなければなりません (MUST)。OIDC の ID トークンの aud に似た役割です。"
+   ],
+   "sources": [
+    {
+     "title": "SAML 2.0 Profiles Section 4.1.4.2",
+     "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf",
+     "note": "Response と Assertion の必須要素"
+    },
+    {
+     "title": "SAML 2.0 Core Section 2.5.1",
+     "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf",
+     "note": "Conditions の評価規則"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SAML の Assertion の AudienceRestriction が示すのはどれか？",
+     "a": "AudienceRestriction は宛先 SP の識別子です。他の SP 宛ての Assertion を受け入れないために使います。",
+     "choices": [
+      "その Assertion を受け取ってよい SP",
+      "Assertion に署名した IdP",
+      "利用者が許可したスコープ",
+      "Assertion の暗号化に使う鍵"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "saml-3",
+   "chapter": "saml",
+   "status": "draft",
+   "text": "SP は Response を受け取ったら、**署名**、**Recipient** が自分の ACS URL か、**NotOnOrAfter** が過ぎていないか、**InResponseTo** が送った要求の ID か、を検証しなければなりません (MUST)。",
+   "thread": [
+    "これらを省くと、他の SP 宛ての Assertion の流用や、期限切れの Assertion の使い回し、要求と無関係な Response の受理を許します。",
+    "無効な Assertion は破棄すべき (SHOULD) です。",
+    "署名は、Assertion か Response のどちらかにあれば検証できます。IdP-initiated の Response には InResponseTo が付かないため、要求との照合はできません。"
+   ],
+   "sources": [
+    {
+     "title": "SAML 2.0 Profiles Section 4.1.4.3",
+     "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf",
+     "note": "SP の検証項目"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SP が検証する InResponseTo は、何と照合するか？",
+     "a": "InResponseTo は、どの要求への応答かを示します。SP が送った AuthnRequest の ID と一致しない Response は受け入れません。",
+     "choices": [
+      "SP が送った AuthnRequest の ID",
+      "IdP の証明書の指紋",
+      "利用者のメールアドレス",
+      "RelayState の値"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "saml-4",
+   "chapter": "saml",
+   "status": "draft",
+   "text": "POST バインディングでは、SP が**使用済みの Assertion の ID を NotOnOrAfter まで保管**して、再利用 (リプレイ) を拒否しなければなりません (MUST)。署名が有効でも、再送された Assertion は有効に見えるからです。",
+   "thread": [
+    "POST バインディングでは、Assertion に署名がなければなりません (MUST)。",
+    "XML 署名は、署名対象の ID 属性の値を指す Reference を 1 つ持たなければなりません。署名が有効かだけでなく、署名がどの要素を指しているかも意味を持ちます。",
+    "OASIS の仕様書は、署名の位置をずらす XML Signature Wrapping という攻撃名を使っていません。攻撃の詳細はトピック 09 で扱います。"
+   ],
+   "sources": [
+    {
+     "title": "SAML 2.0 Profiles Section 4.1.4.5",
+     "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-profiles-2.0-os.pdf",
+     "note": "署名とリプレイ防止"
+    },
+    {
+     "title": "SAML 2.0 Core Section 5.4",
+     "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf",
+     "note": "署名の形式と Reference の規則"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "POST バインディングで SP がリプレイを防ぐ方法はどれか？",
+     "a": "署名が有効でも再送された Assertion は有効に見えます。そのため、使用済みの ID を NotOnOrAfter まで保管して拒否します。",
+     "choices": [
+      "使用済みの Assertion の ID を期限まで保管し、再利用を拒否する",
+      "Assertion を暗号化して再送を不可能にする",
+      "Response を毎回 Redirect で送り直す",
+      "署名があれば再利用されても問題ない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "saml-5",
+   "chapter": "saml",
+   "status": "draft",
+   "text": "SAML の Redirect バインディングでは、メッセージは **DEFLATE で圧縮して URL に載せ**、署名は XML の中ではなく**クエリパラメーターの `Signature` と `SigAlg`** で付けます。POST の署名とは別物です。",
+   "thread": [
+    "署名の対象は、SAMLRequest (または SAMLResponse)、RelayState、SigAlg の各パラメーターを、この順に結合した文字列です。他のクエリ文字列は署名されません。",
+    "署名値は base64 で、URL エンコードして付けます。"
+   ],
+   "sources": [
+    {
+     "title": "SAML 2.0 Bindings Section 3.4.4",
+     "url": "https://docs.oasis-open.org/security/saml/v2.0/saml-bindings-2.0-os.pdf",
+     "note": "DEFLATE と、クエリ文字列への署名"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Redirect バインディングの署名は、どこに付くか？",
+     "a": "URL に載せる都合で、XML 署名ではなく Signature と SigAlg のクエリパラメーターで署名します。署名対象はクエリの一部に限られます。",
+     "choices": [
+      "クエリパラメーターの Signature に付く",
+      "Assertion の中の XML 署名として付く",
+      "HTTP の Cookie に付く",
+      "Authorization ヘッダーに付く"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "federation-design-1",
+   "chapter": "federation-design",
+   "status": "draft",
+   "text": "フェデレーションでは、IdP と RP が事前に**信頼関係 (trust agreement)** を取り決めます。どの属性を渡すか、保存方針、アカウントの扱いなどを決め、利用者の識別は**federated identifier** で行います。",
+   "thread": [
+    "federated identifier は、IdP が割り当てる subject 識別子と、IdP を示す issuer 識別子の組です。OIDC の iss + sub と同じ構造です。",
+    "信頼関係には、事前に結ぶ方式 (pre-established) と、利用者の操作で成立する方式 (subscriber-driven) があります。",
+    "FAL2 以上は、信頼関係を事前に結ぶことが必要です。"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63C-4 Federated Identifiers",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63c.html#federated-identifier",
+     "note": "subject と issuer の組"
+    },
+    {
+     "title": "NIST SP 800-63C-4 Trust Agreement",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63c.html#trust-agreement",
+     "note": "信頼関係の確立"
+    },
+    {
+     "title": "NIST SP 800-63C-4 FAL",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63c.html#fal",
+     "note": "FAL ごとの要件"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "NIST SP 800-63C-4 で、federated identifier は何の組か？",
+     "a": "一般的な IdP では、subject と issuer の論理的な組が federated identifier です。メールアドレスのような属性は含みません。",
+     "choices": [
+      "IdP が割り当てた subject 識別子と、IdP の issuer 識別子",
+      "利用者のメールアドレスと電話番号",
+      "RP のクライアント ID とシークレット",
+      "セッション ID と認証時刻"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "federation-design-2",
+   "chapter": "federation-design",
+   "status": "draft",
+   "text": "**FAL** (Federation Assurance Level) は、フェデレーションの保証レベルを 1 から 3 で示します。上がるほど、**Assertion の宛先の限定、注入対策、信頼と鍵の確立**が厳しくなります。",
+   "thread": [
+    "宛先の限定は、FAL1 は複数の RP を許し (単一が推奨)、FAL2 と FAL3 は 1 つの RP だけです。",
+    "注入対策は、FAL1 は推奨、FAL2 と FAL3 は必須で、フェデレーションは RP から始めます。",
+    "信頼関係は、FAL1 は利用者主導か事前、FAL2 と FAL3 は事前です。提示は、FAL1 と FAL2 が bearer の Assertion、FAL3 は holder-of-key か bound authenticator です。",
+    "上位の FAL は、下位の要件も満たします。"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63C-4 FAL",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63c.html#fal",
+     "note": "FAL の要件表"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "NIST の FAL3 で、Assertion の提示に求められるのはどれか？",
+     "a": "FAL1 と FAL2 は bearer の Assertion ですが、FAL3 は持ち主の証明が追加で要ります。",
+     "choices": [
+      "holder-of-key か bound authenticator",
+      "bearer の Assertion",
+      "メールアドレスの確認",
+      "利用者の自己申告"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "federation-design-3",
+   "chapter": "federation-design",
+   "status": "draft",
+   "text": "RP は、Assertion の**宛先 (audience) に自分が含まれるか**を必ず確認します。他の RP 向けの Assertion を、自分に注入されたり再生されたりするのを防ぐためです。",
+   "thread": [
+    "NIST は、すべての RP が audience を確認しなければならない (SHALL) としています。IdP は、特定の RP 向けに限定した Assertion を発行すべきです (SHOULD)。",
+    "IdP が署名し、RP が期待する IdP の鍵で検証することは FAL1 から必要です。",
+    "この考え方は、07 章のリソースサーバーの aud 検証、SAML の AudienceRestriction、OIDC の aud に共通です。"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63C-4 Audience Restriction",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63c.html#audience-restriction",
+     "note": "宛先の確認"
+    },
+    {
+     "title": "NIST SP 800-63C-4 Injection Protection",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63c.html#injection-protection",
+     "note": "注入対策"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RP が Assertion の audience を確認する目的は？",
+     "a": "自分宛てでない Assertion を拒否することで、他の RP 向けに発行されたものを流用する攻撃を避けられます。",
+     "choices": [
+      "他の RP 向けの Assertion の注入と再生を防ぐ",
+      "Assertion を短くする",
+      "利用者の同意を取る",
+      "IdP の鍵を更新する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "federation-design-4",
+   "chapter": "federation-design",
+   "status": "draft",
+   "text": "**アカウントのリンク**は、1 つの RP アカウントに複数の federated identifier を結び付けることです。リンクの操作は、**そのアカウントの認証済みセッション**で行わなければなりません (SHALL)。",
+   "thread": [
+    "NIST は、新しい識別子を結び付ける前に、既存の federated identifier のどれかで認証させることを勧めています (SHOULD)。",
+    "追加や削除があったときは、利用者に通知します (SHALL)。",
+    "すでにある利用者情報との突き合わせ (アカウントの名寄せ) は別の手順で、要求した属性が利用者を一意に決められることを確かめてから結び付けます。メールアドレスだけを信用しない理由は 02 章の id-token-4 にあります。"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63C-4 Account Linking",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63c.html#account-linking",
+     "note": "リンクの要件と通知"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "アカウントのリンクで、NIST が求めているのはどれか？",
+     "a": "リンクは、そのアカウントとして認証済みのセッションでだけ行います。メールの一致だけで自動で結び付けると、他人のアカウントを乗っ取れる恐れがあります。",
+     "choices": [
+      "認証済みのセッションでリンク操作を行う",
+      "同じメールアドレスなら自動で結び付ける",
+      "リンク後は通知しない",
+      "IdP が RP のパスワードを引き継ぐ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "federation-design-5",
+   "chapter": "federation-design",
+   "status": "draft",
+   "text": "複数の IdP を並べるときは、**利用者が選び、後で思い出せる**画面にします。NIST は、IdP の選択肢の見せ方をユーザーテストで確かめること、IdP ごとの特性を伝えることを勧めています。",
+   "thread": [
+    "NIST は、利用者が選択肢の多さに迷うことと、アカウントを作った IdP を覚えていられないことを、課題として挙げています。"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63C-4 Provide a Clear Means for Selecting and Remembering IdPs",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63c.html#provide-a-clear-means-for-selecting-and-remembering-idps",
+     "note": "IdP 選択の UX"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "複数 IdP を扱う RP が、NIST に沿ってまず確かめるべきことは？",
+     "a": "NIST は、IdP の選択肢の見せ方をユーザーテストで確かめることを勧め、IdP を思い出せない利用者が困ることも指摘しています。",
+     "choices": [
+      "利用者が IdP を選び、思い出せる画面になっているか",
+      "すべての IdP を同じ見た目にすること",
+      "IdP を 1 つに固定すること",
+      "IdP の選択を毎回ランダムにすること"
+     ]
+    }
+   ]
+  }
+ ]
+}

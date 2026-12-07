@@ -1,768 +1,1031 @@
 {
-  "id": "web-security-basics",
-  "title": "ブラウザのセキュリティ基礎",
-  "icon": "🌐",
-  "color": "#794bc4",
-  "level": 1,
-  "description": "オリジンとサイト、Cookie の属性、CORS、CSRF、XSS と CSP、クリックジャッキング、Referer、postMessage、ストレージまで。認証・認可の前提になるブラウザの境界。",
-  "chapters": [
+ "id": "web-security-basics",
+ "title": "ブラウザと Web のセキュリティ",
+ "icon": "🌐",
+ "color": "#794bc4",
+ "description": "Origin・CORS・Cookie・CSRF・XSS・HTTPS を、認証とトークンの置き場所を考えるための土台として学ぶ。",
+ "level": 1,
+ "chapters": [
+  {
+   "id": "origin",
+   "title": "1. Origin・Site・同一オリジンポリシー",
+   "explain": {
+    "q": "Origin と Site の違い、同一オリジンポリシーが何を許し何を防ぐかを説明すると？",
+    "points": [
+     "Origin は scheme・host・port の組で、3 つすべてが一致して同一オリジンになる",
+     "Site は scheme と host (登録可能ドメイン) で見る粗い単位で、Origin より広い",
+     "ブラウザは別オリジンへの書き込みと埋め込みは許し、読み取りは原則禁じる",
+     "Cookie は別の定義で扱われ、Origin の境界とは一致しない"
+    ]
+   }
+  },
+  {
+   "id": "cors",
+   "title": "2. CORS",
+   "explain": {
+    "q": "CORS が何を許可する仕組みで、何を守らないかを説明すると？",
+    "points": [
+     "CORS は同一オリジンポリシーを緩め、別オリジンのスクリプトに応答の読み取りを許す仕組み",
+     "単純リクエストは事前確認なしで送られ、それ以外は preflight (OPTIONS) で確認される",
+     "資格情報付きでは、Access-Control-Allow-Origin に `*` を使えない",
+     "CORS はブラウザが応答の共有を制御するだけで、サーバーへのリクエスト送信は防がない"
+    ]
+   }
+  },
+  {
+   "id": "cookie",
+   "title": "3. Cookie の属性",
+   "explain": {
+    "q": "セッション Cookie に付ける属性と、それぞれが防ぐもの・防がないものを説明すると？",
+    "points": [
+     "Secure は暗号化された経路でだけ送らせるが、ネットワーク上の攻撃者による上書きは防げない",
+     "HttpOnly は JavaScript から読めなくし、XSS による Cookie の窃取を減らす",
+     "SameSite は別サイトからのリクエストに Cookie を付けるかを制御する",
+     "Domain を付けないと host-only になり、`__Host-` 接頭辞で範囲を強制できる",
+     "Cookie は port や path で隔離されない"
+    ]
+   }
+  },
+  {
+   "id": "csrf",
+   "title": "4. CSRF とその対策",
+   "explain": {
+    "q": "CSRF がなぜ起き、どの対策をどう組み合わせるかを説明すると？",
+    "points": [
+     "ブラウザは別サイトからのリクエストにも Cookie を自動で付けるので、本人の権限で操作を送られる",
+     "対策の中心は推測できない CSRF トークン (同期トークンか署名付き二重送信 Cookie)",
+     "SameSite・Origin 検証・Fetch Metadata は多層防御で、単独の代わりにならない",
+     "状態変更に GET を使わず、ログインフォームも対象にする",
+     "XSS があるとこれらの対策は破られる"
+    ]
+   }
+  },
+  {
+   "id": "xss",
+   "title": "5. XSS と、トークンが盗まれる経路・CSP",
+   "explain": {
+    "q": "XSS がなぜ認証にとって致命的で、どう防ぐかを説明すると？",
+    "points": [
+     "XSS は、サイト上で攻撃者のスクリプトが動くことで、利用者として何でもできる",
+     "主な防御は、出力する文脈に合わせたエンコードと、危険な API を避けること",
+     "HttpOnly は Cookie の窃取を防ぐが、ページ内からの操作は防げない",
+     "XSS があると CSRF 対策も破られる",
+     "CSP は多層防御で、nonce を使った strict CSP が勧められる"
+    ]
+   }
+  },
+  {
+   "id": "transport",
+   "title": "6. HTTPS・HSTS",
+   "explain": {
+    "q": "HTTPS と HSTS が、Cookie やトークンの保護にどう関わるかを説明すると？",
+    "points": [
+     "Secure 属性だけでは、ネットワーク上の攻撃者による Cookie の上書きは防げない",
+     "HSTS は、Strict-Transport-Security ヘッダーで、ブラウザに HTTPS だけを使わせる",
+     "HSTS の応答は HTTPS でだけ有効で、証明書エラーは利用者が回避できない",
+     "初回の訪問は HSTS で守れず、プリロードリストで補う"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "origin-1",
+   "chapter": "origin",
+   "status": "draft",
+   "text": "**Origin** は、URL の scheme (`https`)・host・port の組。3 つがすべて一致するときだけ同一オリジン (same origin) になる。`https://a.example` と `http://a.example` は scheme が違うので別オリジン。",
+   "thread": [
+    "RFC 6454 は、同じ scheme・host・port を持つ URI を同じ保護ドメインとして扱う (Section 3.2)。",
+    "port が URL にないときは、その scheme の既定ポートで比較する (Section 4)。",
+    "Origin は、Web のセキュリティ判断の基本単位。同一オリジンポリシー (same-origin policy) も、WebAuthn の rpId の検証もこれを基にする。"
+   ],
+   "sources": [
     {
-      "id": "origin",
-      "title": "1. オリジンとサイト",
-      "explain": {
-        "q": "オリジンとサイトの違い、同一オリジンポリシーが何を守るかを説明すると？",
-        "points": [
-          "オリジンは scheme + host + port の組。サイトは scheme + eTLD+1 で、サブドメインやポートは無視される",
-          "SOP は主に別オリジンのレスポンスを『読む』ことを禁じる。書き込み (送信) や埋め込みは多くが許される",
-          "同一サイトでも別オリジンはあり得る (www と login など)。SameSite の『サイト』はこちら"
-        ]
-      }
+     "title": "RFC 6454 Section 3.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc6454#section-3.2",
+     "note": "同じ scheme・host・port が同じオリジン"
     },
     {
-      "id": "cookie",
-      "title": "2. Cookie の属性",
-      "explain": {
-        "q": "セッション Cookie に付けるべき属性と、それぞれが防ぐものを説明すると？",
-        "points": [
-          "HttpOnly は JS からの読み取りを防ぐが、リクエストへの自動付与は止めない",
-          "Secure は https でのみ送る。SameSite は他サイト起点のリクエストでの送信を制限する",
-          "Domain を指定するとサブドメインにも送られる。Path はセキュリティ境界ではない",
-          "__Host- 接頭辞は Secure、Domain なし、Path=/ を強制し、上書きされにくくする"
-        ]
-      }
+     "title": "RFC 6454 Section 4",
+     "url": "https://www.rfc-editor.org/rfc/rfc6454#section-4",
+     "note": "port 省略時は既定ポート"
     },
     {
-      "id": "cors",
-      "title": "3. CORS",
-      "explain": {
-        "q": "CORS は何を許し、何を守らないのかを説明すると？",
-        "points": [
-          "CORS は SOP を緩め、別オリジンの JS にレスポンスを読ませる許可をサーバーが出す仕組み",
-          "単純リクエストは preflight なしで送られ、副作用はサーバーで起きる。CORS はサーバーを守らない",
-          "Cookie 付きにするなら Allow-Credentials: true と、* でない明示オリジンが必要。動的に返すなら Vary: Origin"
-        ]
-      }
-    },
-    {
-      "id": "csrf",
-      "title": "4. CSRF",
-      "explain": {
-        "q": "CSRF とは何か、どう防ぐかを説明すると？",
-        "points": [
-          "攻撃者のサイトから、ブラウザが自動で付ける Cookie を使って、被害者の権限でリクエストを送らせる攻撃",
-          "対策の基本は CSRF トークン (同期トークン / 署名付き二重送信)、カスタムヘッダー、Origin / Fetch Metadata の検証",
-          "SameSite Cookie は多層防御で、単独の対策にはしない。XSS があるとトークンは破られる"
-        ]
-      }
-    },
-    {
-      "id": "xss",
-      "title": "5. XSS と CSP",
-      "explain": {
-        "q": "XSS はなぜ起き、どう防ぎ、CSP は何を担うのかを説明すると？",
-        "points": [
-          "信頼できない入力が、ブラウザにコードとして解釈される形でページに入ると起きる",
-          "防御の本体は文脈に応じた出力エンコーディングと安全な API (textContent など)。フレームワークの自動エスケープを迂回しない",
-          "CSP は多層防御。nonce / hash ベースの strict CSP で、注入されたスクリプトの実行を抑える"
-        ]
-      }
-    },
-    {
-      "id": "misc",
-      "title": "6. その他の境界とストレージ",
-      "explain": {
-        "q": "クリックジャッキング・ Referer ・ postMessage ・ localStorage の注意点を説明すると？",
-        "points": [
-          "クリックジャッキングは CSP の frame-ancestors で防ぐ (X-Frame-Options は旧来の方式)",
-          "URL に秘密を入れると Referer などで漏れる。Referrer-Policy で出す情報を絞る",
-          "postMessage は targetOrigin を * にせず、受け手は event.origin を厳密比較しデータも検証する",
-          "localStorage は同一オリジンのどんな JS からも読める。XSS でトークンが盗まれる"
-        ]
-      }
+     "title": "WHATWG HTML: Origin",
+     "url": "https://html.spec.whatwg.org/multipage/browsers.html#origin",
+     "note": "同一オリジンの定義"
     }
-  ],
-  "posts": [
+   ],
+   "quiz": [
     {
-      "id": "origin-1",
-      "chapter": "origin",
-      "text": "**オリジン**は、URL の **scheme (プロトコル)・ host ・ port** の組。3 つが全て同じなら同一オリジン。\n\n`https://example.com/a` と `https://example.com/b` は同一オリジン。パスは関係ない。",
-      "thread": [
-        "`http://example.com` と `https://example.com` は別オリジン (scheme が違う)。`example.com:81` と `:80` も別 (port が違う)。`news.example.com` と `store.example.com` も別 (host が違う)。",
-        "`about:blank` や `javascript:` URL のスクリプトは、それを含む文書のオリジンを継承する。`data:` URL は新しい空のセキュリティコンテキストになる。",
-        "`document.domain` でオリジンを緩める方法は非推奨。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Same-origin policy",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "https://shop.example.com:8443/cart と同一オリジンなのはどれか。",
-          "a": "(b) だけ。(a) は port が違い (443)、(c) は scheme が違う。オリジンは scheme ・ host ・ port の完全一致で、パスは無関係。",
-          "choices": [
-            "https://shop.example.com:8443/pay",
-            "https://shop.example.com/cart",
-            "http://shop.example.com:8443/cart",
-            "https://example.com:8443/cart"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "origin-2",
-      "chapter": "origin",
-      "text": "**同一オリジンポリシー (SOP)** は、あるオリジンから読み込まれたスクリプトが、別オリジンのリソースとどう関わるかを制限する。\n\n守っているのは、悪意あるサイトの JS が、ログイン済みの別サイト (Web メールなど) のデータを読んで外に送ることを防ぐこと。",
-      "thread": [
-        "別オリジンへのアクセスは 3 種類に分けて考える。**書き込み** (リンク、リダイレクト、フォーム送信) は多くの場合許される。**埋め込み** (`<img>`、`<script>`、`<iframe>` など) も許される。**読み取り**は原則禁止。",
-        "つまり『別オリジンにリクエストを送ること』自体は止まらない。止まるのは『レスポンスを JS で読むこと』。この違いが CSRF と CORS を理解する鍵になる。",
-        "別オリジンの Window への操作も限定される。`postMessage` で通信するのが正規の方法。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Same-origin policy",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "SOP があっても CSRF が成立するのはなぜ？",
-          "a": "SOP が禁じるのは主に別オリジンのレスポンスを『読む』ことで、フォーム送信などの別オリジンへの『書き込み (リクエスト送信)』は許されるから。Cookie も自動で付くので、副作用のあるリクエストが被害者の権限で実行される。",
-          "choices": [
-            "別オリジンへの送信は許され、禁じられるのは読み取りだけだから",
-            "SOP は Cookie を付けないので、送信自体が失敗するから",
-            "CSRF では、レスポンスを読む必要があるから",
-            "SOP はフォーム送信を、同一オリジンのみに制限するから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "origin-3",
-      "chapter": "origin",
-      "text": "**サイト (site)** は **scheme + eTLD+1 (登録可能ドメイン)**。オリジンより粗い単位で、サブドメインとポートは無視される。\n\nSameSite Cookie の『サイト』はこちら。",
-      "thread": [
-        "`https://www.example.com` と `https://login.example.com` は、**同一サイトだが別オリジン**。",
-        "eTLD+1 は Public Suffix List で決まる。`github.io` や `co.jp` のようなサフィックスがあるので、`a.github.io` と `b.github.io` は別サイト。",
-        "scheme も含めて比較する (schemeful same-site) ので、`http://example.com` と `https://example.com` は別サイト。",
-        "ブラウザが付ける `Sec-Fetch-Site` ヘッダーで `same-origin` / `same-site` / `cross-site` / `none` を判別できる。JS では書き換えられない。"
-      ],
-      "sources": [
-        {
-          "title": "web.dev: Understanding \"same-site\" and \"same-origin\"",
-          "url": "https://web.dev/articles/same-site-same-origin"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "https://app.example.com と https://api.example.com の関係はどれか。",
-          "a": "同一サイトだが別オリジン。SameSite は『サイト』単位なので、api への fetch は同一サイト扱いで SameSite=Strict の Cookie も送られる。一方 CORS や SOP はオリジン単位なので、別オリジンとして読み取り制限や CORS が適用される。",
-          "choices": [
-            "同一サイトだが別オリジンで、SameSite では同一サイト扱いになる",
-            "同一オリジンで、SameSite でも同一サイト扱いになる",
-            "別サイトだが同一オリジンで、SameSite では別サイト扱いになる",
-            "別サイトで別オリジンのため、SameSite=Strict の Cookie は送られない"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "origin-4",
-      "chapter": "origin",
-      "text": "ブラウザのストレージと Cookie では**境界の単位が違う**。\n\nWeb Storage や IndexedDB は**オリジン**ごとに分かれる。Cookie は host と Domain / Path の規則で決まり、オリジンの定義とは異なる。",
-      "thread": [
-        "ページは自分のドメインか親ドメイン (Public Suffix を除く) に Cookie を設定できる。",
-        "Cookie は『どこで設定されたか』が読み取り側から分からず、https のページで見える Cookie が http で設定された可能性がある。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Same-origin policy",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "Web Storage と Cookie で、境界の単位はどう違うか？",
-          "a": "Web Storage はオリジン (scheme ・ host ・ port) ごとに分かれる。Cookie は host と Domain / Path の規則で決まり、オリジンとは別の定義。",
-          "choices": [
-            "Web Storage はオリジン単位、Cookie は host と Domain / Path の規則",
-            "どちらもオリジン単位で、分け方は同じ",
-            "Web Storage は host 単位、Cookie はオリジン単位",
-            "Web Storage はパス単位、Cookie は scheme 単位"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cookie-1",
-      "chapter": "cookie",
-      "text": "**HttpOnly**: JS (`document.cookie`) から Cookie を読めなくする。XSS による Cookie の盗み出しを防ぐ。\n\nただし、リクエストへの自動付与は止まらない。XSS でスクリプトが動けば、被害者として `fetch()` を送れる。",
-      "thread": [
-        "MDN: JS からの `fetch()` や `XMLHttpRequest` でも Cookie は送られる。",
-        "OWASP も、Cookie 属性は XSS の影響を限定するだけで、XSS 自体は防げず根本対策ではないとしている。",
-        "セッション ID は HttpOnly にするのが基本。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Set-Cookie",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"
-        },
-        {
-          "title": "OWASP: XSS Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "HttpOnly を付けていれば、XSS があってもセッションは安全か？",
-          "a": "安全ではない。Cookie の値は盗めなくなるが、XSS のスクリプトは被害者のブラウザ上で Cookie 付きのリクエストを送れるので、その場で操作を行える。XSS 自体を防ぐ必要がある。",
-          "choices": [
-            "安全ではない。XSS のスクリプトが、被害者として操作できるから",
-            "安全である。Cookie が盗めなければ、操作もできないから",
-            "安全である。HttpOnly は XSS 自体を防ぐから",
-            "安全ではない。HttpOnly は Cookie の値を逆に露出させるから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cookie-2",
-      "chapter": "cookie",
-      "text": "**Secure**: Cookie を **https でのみ**送る (localhost は例外)。http のオリジンは Secure Cookie を設定できない。\n\n通信経路での盗聴を防ぐ。ディスクからの読み取りや、HttpOnly がなければ JS からの読み取りは防げない。",
-      "thread": [
-        "Secure を付けないと、同じホストへの http リクエストにも Cookie が載り、平文で流れる。",
-        "`SameSite=None` を使うなら Secure が必須。",
-        "Secure だけでは足りないので、HttpOnly と SameSite も併用する。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Set-Cookie",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "Secure 属性が防ぐものはどれか。",
-          "a": "防ぐのは http での平文送信による盗聴。防がないのは JS (HttpOnly がない場合) やディスクからの読み取り。",
-          "choices": [
-            "http での平文送信による盗聴",
-            "XSS による JavaScript からの Cookie 読み取り",
-            "他サイトからの CSRF リクエスト",
-            "ディスクに保存された Cookie の読み取り"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cookie-3",
-      "chapter": "cookie",
-      "text": "**SameSite**: 他サイト起点のリクエストに Cookie を付けるかを決める。\n\n**Strict**: 同一サイトからのリクエストだけ\n**Lax**: 加えて、他サイトからの『トップレベルのナビゲーション + 安全なメソッド』(リンクのクリックなど)\n**None**: 常に送る (Secure 必須)",
-      "thread": [
-        "Lax では、他サイトからの `fetch()`、`<img>` などのサブリソース、iframe のナビゲーション、POST のフォーム送信には送られない。",
-        "指定がない場合は Lax 相当とするブラウザがある。その場合、設定から 2 分以内なら POST でも送る緩い例外がある (ブラウザ差があるので最新情報を確認)。",
-        "SameSite は CSRF 対策になるが、単独の対策にはしない。サイト単位なので同一サイトの別オリジンからの攻撃は防げない。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Set-Cookie",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"
-        },
-        {
-          "title": "OWASP: CSRF Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "SameSite=Lax の Cookie が送られるのはどれか。",
-          "a": "POST のフォーム送信では送られない (安全でないメソッド)。リンクのクリックは、トップレベルのナビゲーションかつ GET なので送られる。だから GET で状態を変更してはいけない。",
-          "choices": [
-            "他サイトからのリンクのクリック (GET)",
-            "他サイトのページに置かれたフォームからの POST",
-            "他サイトの JavaScript からの fetch()",
-            "他サイトに埋め込まれた画像の読み込み"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cookie-4",
-      "chapter": "cookie",
-      "text": "**Domain** を指定すると、その**ドメインとすべてのサブドメイン**に Cookie が送られる。指定しなければホスト限定 (host-only) で、サブドメインには送られない。\n\n便利だが、攻撃面が広がる。",
-      "thread": [
-        "サブドメインの 1 つが乗っ取られたり XSS があると、親ドメインに設定された Cookie を読み書きできる。『アプリ全体で共有したい』以外では Domain を付けない。",
-        "Domain には自分のドメインか親ドメインしか指定できず、`com` や `github.io` のような Public Suffix は指定できない。",
-        "**Path** は送信先のパスを絞るだけで、**セキュリティ境界ではない**。別パスのページから `document.cookie` で読める。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Set-Cookie",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "`Path=/admin` を付ければ、`/blog` のページの JS から admin 用 Cookie を読めなくできる？",
-          "a": "できない。Path は Cookie を送るリクエストを絞るだけで、同一オリジンの別パスのページから document.cookie で読める。分離したいならオリジンを分ける。",
-          "choices": [
-            "できない。Path は送信先を絞るだけで、同一オリジンなら読める",
-            "できる。Path 以外のページからは読めなくなるから",
-            "できる。Path はブラウザが強制する境界だから",
-            "できない。Path は Secure と同時でないと効かないから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cookie-5",
-      "chapter": "cookie",
-      "text": "**Cookie 接頭辞**は、名前で制約を強制する仕組み。\n\n`__Secure-`: Secure が必須で、https から設定\n`__Host-`: 上に加えて **Domain なし・ Path=/** が必須\n\n例: `Set-Cookie: __Host-sid=abc; Secure; HttpOnly; Path=/; SameSite=Lax`",
-      "thread": [
-        "`__Host-` は host-only になるので、サブドメインから親ドメインの同名 Cookie を上書きされにくい。",
-        "接頭辞を理解しない古いブラウザでは、接頭辞付きでも制約なしに受け入れられる。",
-        "`__Http-` (Secure + HttpOnly が必須) や `__Host-Http-` もある。対応状況は変わりやすいので最新情報を確認。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Set-Cookie",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "セッション Cookie の名前を `__Host-sid` にすると、通常の `sid` より何が良くなる？",
-          "a": "Secure ・ Domain なし・ Path=/ が強制されるので、http や兄弟サブドメインから上書き・注入されにくくなる。",
-          "choices": [
-            "Secure・Domain なし・Path=/ が強制され、上書きされにくくなる",
-            "Cookie が暗号化され、中身を読めなくなる",
-            "HttpOnly が自動で付き、XSS を防げる",
-            "有効期限が自動で短くなり、盗まれにくくなる"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cors-1",
-      "chapter": "cors",
-      "text": "**CORS** は、サーバーが『この別オリジンの JS にレスポンスを読ませてよい』とブラウザに伝える仕組み。SOP を**緩める**ためのもの。\n\n`Access-Control-Allow-Origin: https://app.example.com`",
-      "thread": [
-        "CORS はブラウザが強制する。サーバーを守る仕組みではない。curl などの非ブラウザのクライアントには効かない。",
-        "CORS エラーのとき、リクエストはサーバーに届いていることが多い。ブラウザが JS にレスポンスを渡さないだけ。",
-        "JS には失敗の詳細は渡されず汎用エラーになる。理由はブラウザのコンソールで見る。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Cross-Origin Resource Sharing (CORS)",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "CORS を設定していないサーバーに別オリジンから POST すると、サーバー側で処理は実行される？",
-          "a": "単純リクエスト (フォーム形式の POST など) なら preflight なしで送られ、サーバーで処理が実行され得る。ブラウザは JS にレスポンスを渡さないだけ。だから CORS は CSRF 対策にならない。",
-          "choices": [
-            "単純リクエストなら送られ、処理は実行されうる。読めないだけ",
-            "リクエストは送られず、処理も実行されない",
-            "サーバーが 403 を返し、処理は必ず拒否される",
-            "ブラウザが preflight で止めるので、処理は実行されない"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cors-2",
-      "chapter": "cors",
-      "text": "**単純リクエスト**は preflight なしで送られる。条件は、メソッドが GET / HEAD / POST、ヘッダーがセーフリスト内、Content-Type が `application/x-www-form-urlencoded` / `multipart/form-data` / `text/plain` のいずれか。\n\nそれ以外 (例: `Content-Type: application/json`) は、先に **OPTIONS の preflight** が飛ぶ。",
-      "thread": [
-        "preflight の質問は `Access-Control-Request-Method` と `Access-Control-Request-Headers`。サーバーは `Access-Control-Allow-Methods` / `Allow-Headers` で答える。",
-        "`Access-Control-Max-Age` で preflight 結果をキャッシュできる。",
-        "『JSON を送る API だから CSRF は大丈夫』と考える根拠は、application/json が preflight を要し、許可されていなければ送られないこと。ただし CORS を緩く設定すると崩れる。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Cross-Origin Resource Sharing (CORS)",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS"
-        },
-        {
-          "title": "OWASP: CSRF Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "fetch で Content-Type: application/json の POST を別オリジンへ送ると、まず何が送られるか。",
-          "a": "OPTIONS の preflight。application/json は単純リクエストの Content-Type に含まれないので、ブラウザが本リクエストの前にサーバーが許可するか確認する。",
-          "choices": [
-            "OPTIONS の preflight",
-            "本リクエストと同時に Cookie だけが送られる",
-            "HEAD で、サーバーの稼働確認が送られる",
-            "何も送られず、ブラウザが即座に拒否する"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "cors-3",
-      "chapter": "cors",
-      "text": "Cookie を付ける CORS (`credentials: \"include\"`) の条件:\n\n・サーバーが `Access-Control-Allow-Credentials: true` を返す\n・ `Access-Control-Allow-Origin` は `*` ではなく**明示的なオリジン**\n\nAllow-Headers / Methods / Expose-Headers にも `*` は使えない。",
-      "thread": [
-        "許可オリジンを動的に返す (許可リストと照合) ときは `Vary: Origin` を付ける。付けないと、あるオリジン向けの応答が別オリジンにキャッシュ越しに返る。",
-        "リクエストの `Origin` をそのまま `Allow-Origin` に反射させるのは危険。許可リストに照合する。`null` も許可しない。",
-        "preflight には認証情報を含めない。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Cross-Origin Resource Sharing (CORS)",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS"
-        },
-        {
-          "title": "OWASP: HTML5 Security Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "Access-Control-Allow-Origin: * と Allow-Credentials: true を同時に返すとどうなるか。",
-          "a": "ブラウザは credentials 付きのリクエストでは * を受け付けず、レスポンスを破棄する。Origin を無条件に反射すると、どのサイトの JS にもログイン済みユーザーのレスポンスを読ませてしまい、事実上 SOP を無効化する。",
-          "choices": [
-            "credentials 付きでは * が受け付けられず、レスポンスが破棄される",
-            "全オリジンから、Cookie 付きで読み取れるようになる",
-            "* が優先され、Allow-Credentials は無視される",
-            "サーバー側でエラーになり、起動できなくなる"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "csrf-1",
-      "chapter": "csrf",
-      "text": "**CSRF (Cross-Site Request Forgery)**: 攻撃者のページから、被害者のブラウザに、対象サイトへのリクエストを送らせる攻撃。\n\nブラウザが Cookie を自動で付けるので、サーバーからは被害者本人の操作に見える。",
-      "thread": [
-        "原理は SOP の項の通り。別オリジンへの書き込み (フォーム送信など) は許され、Cookie も付く。",
-        "対策の前提: **GET で状態を変えない**。変えてしまう場合は他の変更系と同様に守る。",
-        "ログインフォームにも CSRF はある (login CSRF)。攻撃者のアカウントでログインさせられ、被害者が入力した情報が攻撃者のアカウントに残る。認証後はセッションを作り直す。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP: CSRF Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
-        },
-        {
-          "title": "MDN: Same-origin policy",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "CSRF の原因は『Cookie が盗まれること』か？",
-          "a": "違う。Cookie は盗まれず、ブラウザが自動で付けることを悪用する。攻撃者は Cookie の値を知らなくても、被害者の権限でリクエストを実行させられる。",
-          "choices": [
-            "違う。Cookie は盗まれず、ブラウザが自動で付けるのを悪用する",
-            "そう。攻撃者が Cookie を盗んで、リクエストを送るから",
-            "そう。Cookie の値を推測して、なりすますから",
-            "違う。攻撃者が被害者のパスワードを知っているから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "csrf-2",
-      "chapter": "csrf",
-      "text": "CSRF 対策の本命は、攻撃者が用意できない値をリクエストに要求すること。\n\n**同期トークン**: ランダムなトークンをセッションと照合 (状態あり)\n**署名付き二重送信 Cookie**: HMAC 署名したトークンを照合 (状態なしでも可)\n**カスタムヘッダー**: `X-CSRF-Token` など。別オリジンからは preflight が要る",
-      "thread": [
-        "素の二重送信 Cookie (Cookie の値とリクエストの値が一致するか) は非推奨。攻撃者がサブドメインなどから Cookie を書き込めると偽造される。署名付きにする。",
-        "トークンを Cookie ・ URL ・ログに載せっぱなしにしない。",
-        "カスタムヘッダー方式は、CORS を緩く設定すると崩れる (全サブドメインを正規表現で許すなど)。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP: CSRF Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "素の二重送信 Cookie 方式が弱いのはなぜ？",
-          "a": "サーバーは Cookie とリクエスト値の一致だけを見るので、攻撃者が (脆弱なサブドメインなどから) 自分の選んだ Cookie を被害者に設定できると、一致する値を自分で作れてしまうから。署名付きにして検証する。",
-          "choices": [
-            "攻撃者が自分で選んだ Cookie を被害者に設定でき、一致する値を作れるから",
-            "Cookie の値が長すぎて、照合に時間がかかるから",
-            "サーバーがトークンを保存するので、メモリを消費するから",
-            "リクエストが暗号化され、サーバーが読めなくなるから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "csrf-3",
-      "chapter": "csrf",
-      "text": "トークン以外の**補助的な防御**:\n\n**Origin / Referer の検証**: `Origin` を優先し、完全一致で比較。無い・ `null` は拒否\n**Fetch Metadata**: `Sec-Fetch-Site` で、他サイトからの変更系 (POST 等) を拒否\n**SameSite Cookie**: 多層防御",
-      "thread": [
-        "Origin の比較は部分一致にしない。`example.org.attacker.com` が通ってしまう。",
-        "SameSite はサイト単位で、同一サイトの別オリジンからの攻撃や、クライアント側 CSRF は防げない。OWASP は単独の対策にしないとしている。",
-        "**XSS があるとトークンも破られる**。同一オリジンのスクリプトはトークンを読めるから。CSRF 対策は XSS 対策が前提。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP: CSRF Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "CSRF トークンを実装しているのに、XSS があるとなぜ意味がなくなる？",
-          "a": "XSS のスクリプトは同一オリジンで動くので、ページからトークンを読み取ってリクエストに付けられる。CSRF 対策は XSS がないことを前提にしている。",
-          "choices": [
-            "XSS のスクリプトが同一オリジンで動き、トークンを読み取れるから",
-            "トークンが XSS によって、自動で期限切れになるから",
-            "XSS はブラウザに、トークンの検証を省かせるから",
-            "トークンは Cookie 専用で、XSS からは別扱いになるから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "xss-1",
-      "chapter": "xss",
-      "text": "**XSS (クロスサイトスクリプティング)**: 信頼できない入力が、**ブラウザにコードとして解釈される形**でページに入り、被害者のブラウザでスクリプトが実行されること。\n\n実行されたスクリプトは、そのオリジンの権限で動く。",
-      "thread": [
-        "実行できれば、DOM の操作、同一オリジンへの認証付きリクエスト、ストレージの読み取りなどができる。HttpOnly Cookie の値だけは読めない。",
-        "原因は『入力の検査不足』より、『出力する文脈に合わせた扱いの欠如』と考える。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP: XSS Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "XSS で攻撃者のスクリプトは、どのオリジンの権限で動くか。",
-          "a": "脆弱なページのオリジンの権限で動く。SOP は同一オリジンのスクリプトを信頼しているので、そのオリジンの API、DOM、ストレージにフルでアクセスできる。",
-          "choices": [
-            "脆弱なページのオリジンの権限",
-            "攻撃者のサイトのオリジンの権限",
-            "権限を持たない、隔離されたオリジン",
-            "ブラウザの拡張機能のオリジンの権限"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "xss-2",
-      "chapter": "xss",
-      "text": "XSS 対策の本体は、**出力先の文脈に合わせたエンコーディング**。\n\nHTML 本文は HTML エンティティに。属性は引用符で囲んでエンコード。URL は `href` / `src` を http / https に限定。JS ・ CSS に信頼できない値を直接埋めない。",
-      "thread": [
-        "フレームワークは自動エスケープが基本。ただし `dangerouslySetInnerHTML`、Angular の `bypassSecurityTrust*`、Lit の `unsafeHTML` などの**抜け道**を使うと素通りになる。",
-        "DOM では `innerHTML` を避け、`textContent` / `createTextNode` を使う。HTML を受け付ける必要があるなら DOMPurify でサニタイズし、その後に加工しない。",
-        "WAF や入力フィルタは、文脈に合った出力エンコーディングの代わりにならない。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP: XSS Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "ユーザーのコメントを画面に出すとき、安全なのはどちらか。",
-          "a": "textContent。入力を HTML としてではなくテキストとして扱うので、タグやスクリプトが解釈されない。innerHTML は HTML として解釈されるため XSS の入口になる。",
-          "choices": [
-            "textContent。入力をテキストとして扱うので、タグが解釈されない",
-            "innerHTML。ブラウザが自動でタグを無効化してくれる",
-            "どちらも同じで、入力の検査だけが重要",
-            "innerHTML。ただし CSP があれば必ず安全になる"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "xss-3",
-      "chapter": "xss",
-      "text": "**CSP (Content Security Policy)** は、ページが読み込めるリソースと実行できるスクリプトを制限する、レスポンスヘッダー。XSS が起きたときの**被害を抑える多層防御**。\n\n入力の無害化の代わりにはならない。",
-      "thread": [
-        "`script-src` が XSS 対策の中心。`default-src` はほかの fetch 系ディレクティブのフォールバック。",
-        "`'unsafe-inline'` はインラインスクリプトを再び許してしまうので避ける。`'unsafe-eval'` も同様。",
-        "本番前に `Content-Security-Policy-Report-Only` で違反を報告だけさせて、影響を確認できる。",
-        "CSP は主文書だけでなく全てのレスポンスに付ける。`<meta>` 形式は一部の機能に非対応。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Content Security Policy (CSP)",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP"
-        },
-        {
-          "title": "OWASP: XSS Prevention Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "CSP を入れれば、出力のエスケープは不要か？",
-          "a": "不要ではない。CSP は XSS が起きた場合の被害を抑える多層防御で、入力の無害化 (出力エンコーディング) の代替ではない。",
-          "choices": [
-            "不要ではない。CSP は被害を抑える多層防御で、エスケープの代替ではない",
-            "不要である。CSP があれば、スクリプトは実行されないから",
-            "不要である。CSP が、出力を自動でエンコードするから",
-            "不要である。CSP は入力値の検査を代わりに行うから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "xss-4",
-      "chapter": "xss",
-      "text": "**strict CSP** は、ホストの許可リストでなく **nonce か hash** で信頼するスクリプトを決める。\n\n`script-src 'nonce-{毎回ランダム}'; object-src 'none'; base-uri 'none'`",
-      "thread": [
-        "nonce は**レスポンスごとに予測できない値**にする。静的な HTML には向かない。hash はスクリプトの内容のハッシュで、静的にできるが内容を変えるたびに更新が必要。",
-        "許可リスト式の CSP は、意図せず危険なドメインを許可しがちで、維持も大変。MDN は nonce / hash 式を勧めている。",
-        "`'strict-dynamic'` を付けると、nonce / hash で信頼したスクリプトが読み込む別のスクリプトも信頼される。ただしそのスクリプトが XSS の入力で `<script>` を作る場合は守れない。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Content Security Policy (CSP)",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "nonce を固定の値にしてしまうと、CSP は何を失う？",
-          "a": "攻撃者が値を知れば、注入したスクリプトに同じ nonce を付けて実行できるので、制限の意味がなくなる。nonce はレスポンスごとに予測できない値にする必要がある。",
-          "choices": [
-            "攻撃者が値を知れば、注入したスクリプトにも付けて実行できる",
-            "CSP のヘッダーが長くなり、通信が遅くなる",
-            "ブラウザがスクリプトを、すべて拒否するようになる",
-            "ハッシュ方式の hash も、同時に使えなくなる"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "misc-1",
-      "chapter": "misc",
-      "text": "**クリックジャッキング**: 攻撃者のページが、対象サイトを透明な iframe で重ね、ユーザーに意図しない操作 (ボタンのクリックなど) をさせる攻撃。\n\n対策は、**自分のページを他サイトに iframe で埋め込ませない**こと。",
-      "thread": [
-        "CSP の **`frame-ancestors`** で制御する。`'none'` なら誰にも埋め込ませず、`'self'` なら同一オリジンだけ。埋め込みが不要なら `'none'`。HTTP ヘッダーで送る必要があり、`<meta>` では効かない。",
-        "`X-Frame-Options: DENY` / `SAMEORIGIN` は旧来の方式。`ALLOW-FROM` は廃止済みで、非対応のブラウザでは無防備になる。",
-        "SameSite Cookie は補助にすぎない。JS によるフレーム破りも回避されやすく、主な対策にならない。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP: Clickjacking Defense Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html"
-        },
-        {
-          "title": "MDN: Content Security Policy (CSP)",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "クリックジャッキング対策を、`frame-ancestors` ではなく JS のフレーム破りで済ませるのが不十分な理由は？",
-          "a": "二重フレームや sandbox、onBeforeUnload などで回避できるから。HTTP ヘッダーのブラウザ強制の仕組み (frame-ancestors) を使う。",
-          "choices": [
-            "二重フレームや sandbox などで回避でき、強制力がないから",
-            "JS はブラウザで実行できず、フレーム破りが動かないから",
-            "フレーム破りは HTTP ヘッダーより、表示が遅くなるから",
-            "JS を使うと、Cookie が自動で送られなくなるから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "misc-2",
-      "chapter": "misc",
-      "text": "**Referer** は、リクエスト元の URL をサーバーに伝えるヘッダー。URL に秘密 (リセットトークン、OAuth の code など) を入れていると、**他サイトへの Referer や外部リソースのリクエストで漏れる**。\n\n`Referrer-Policy` で出す情報を絞る。",
-      "thread": [
-        "現在のブラウザの既定は `strict-origin-when-cross-origin`: 同一オリジンならフルの URL、別オリジンならオリジンだけ、https から http への降格では送らない。ただし古いブラウザは既定が違う。",
-        "`no-referrer` は常に送らない。`unsafe-url` は常に全 URL を送るので避ける。",
-        "そもそも秘密は URL に入れない。入れるなら使い捨て・短い期限にする。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Referrer-Policy",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Referrer-Policy"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "パスワードリセットのトークンを URL のクエリに入れたページが、外部の画像やリンクを含むと、何が起きうるか？",
-          "a": "ポリシー次第で、Referer ヘッダーにトークン入りの URL が載って外部サイトに送られ得る。既定の strict-origin-when-cross-origin なら別オリジンにはオリジンだけだが、ポリシーの設定漏れや古いブラウザで漏れる。URL に秘密を入れない設計が前提。",
-          "choices": [
-            "ポリシー次第で、トークン入りの URL が Referer で外部に送られうる",
-            "ブラウザが常に URL を暗号化して、Referer に載せる",
-            "外部サイトが Cookie を使って、トークンを推測する",
-            "トークンの有効期限が、自動で短くなる"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "misc-3",
-      "chapter": "misc",
-      "text": "**postMessage** は、別オリジンのウィンドウ間で通信する正規の方法。安全に使う鉄則:\n\n**送信**: `targetOrigin` に `\"*\"` を使わず、正確なオリジンを指定\n**受信**: `event.origin` を厳密比較してから処理",
-      "thread": [
-        "送る側が `\"*\"` だと、相手が別サイトに遷移していたとき、そのサイトにデータが届く。",
-        "受け手は `event.origin` が許可したオリジンかを**完全一致**で検証する。`indexOf` や `startsWith` は `owasp.org.attacker.com` のようなドメインで突破される。",
-        "送信元のオリジンが正しくても `event.data` は信用しない。型と形を検証し、`eval` や `innerHTML` に渡さない。返信は検証済みの `event.origin` 宛てに。",
-        "メッセージを受け取らないなら、リスナー自体を付けない。"
-      ],
-      "sources": [
-        {
-          "title": "MDN: Window.postMessage()",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage"
-        },
-        {
-          "title": "OWASP: HTML5 Security Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "message イベントで `event.origin.includes(\"example.com\")` と検証するのがなぜ危険か？",
-          "a": "`example.com.attacker.com` のような攻撃者のドメインも通ってしまうから。許可リストに対して `===` で完全一致比較する。",
-          "choices": [
-            "example.com.attacker.com のような、攻撃者のドメインも通るから",
-            "includes は、大文字小文字を区別して失敗するから",
-            "event.origin が暗号化されていて、比較できないから",
-            "includes は、プロトコルが違うと必ず拒否するから"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "misc-4",
-      "chapter": "misc",
-      "text": "**トークンを localStorage に置くのは安全か？** 結論として、**セッション ID やアクセストークンを置くのは推奨されない**。\n\n`localStorage` は同一オリジンのどの JS からも読める。XSS が 1 つあれば全部盗まれる。",
-      "thread": [
-        "OWASP: セッション識別子を localStorage に入れない。JS から常に読めるため。HttpOnly Cookie ならそのリスクが下がる。",
-        "`localStorage` はオリジン単位でパスでは分離されず、永続する。`sessionStorage` はタブ単位で、タブを閉じると消える。永続が不要なら sessionStorage。",
-        "ただし HttpOnly Cookie にすれば安全というわけでもない。XSS では被害者として操作できるし、Cookie には CSRF 対策が要る。トレードオフとして、XSS 対策 (CSP など) と合わせて設計する。",
-        "同じオリジンに複数のアプリを置かない。ストレージを共有してしまう。"
-      ],
-      "sources": [
-        {
-          "title": "OWASP: HTML5 Security Cheat Sheet",
-          "url": "https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html"
-        },
-        {
-          "title": "MDN: Web Storage API",
-          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API"
-        }
-      ],
-      "quiz": [
-        {
-          "q": "XSS が起きたとき、HttpOnly Cookie と localStorage では被害がどう違うか。",
-          "a": "localStorage ならトークン自体を盗まれ、攻撃者のサーバーから別の環境で使い回せる。HttpOnly Cookie なら値は盗めないが、XSS のスクリプトが被害者のブラウザで認証付きの操作を実行できるので安全ではない。Cookie 側は CSRF 対策も必要。",
-          "choices": [
-            "HttpOnly でも操作はされるが、トークン自体は盗まれにくい",
-            "どちらも変わらず、XSS ではトークンを盗まれる",
-            "HttpOnly なら XSS でも、被害は一切起きない",
-            "localStorage のほうが、盗めないので安全になる"
-          ]
-        }
-      ]
+     "q": "`https://app.example.com` と同一オリジンなのは？",
+     "a": "パスが違っても、scheme・host・port が同じなら同一オリジン。scheme が違う、host が違う、port が違う場合はすべて別オリジン。",
+     "choices": [
+      "https://app.example.com/login",
+      "http://app.example.com",
+      "https://api.example.com",
+      "https://app.example.com:8443"
+     ]
     }
-  ]
+   ]
+  },
+  {
+   "id": "origin-2",
+   "chapter": "origin",
+   "status": "draft",
+   "text": "**Site** は Origin より粗い単位。WHATWG HTML では、same site は scheme と host で判断する。port は無視される。Cookie の SameSite など「サイト」を基準にする仕組みで使う。",
+   "thread": [
+    "同一オリジンは scheme・host・port、same site は scheme・host (port は無視)。つまり `https://a.example:8443` と `https://a.example` は別オリジンだが same site。",
+    "「schemelessly same site」は scheme も無視し、登録可能ドメイン (registrable domain) が同じかで比べる。",
+    "WHATWG は、可能なら same site より同一オリジンの判定を使うよう勧めている。サイトの境界は粗く、攻撃者の管理下にある兄弟サブドメインも含みうるため。"
+   ],
+   "sources": [
+    {
+     "title": "WHATWG HTML: Origin",
+     "url": "https://html.spec.whatwg.org/multipage/browsers.html#origin",
+     "note": "site・same site・schemelessly same site の定義"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "`https://a.example:8443` と `https://a.example` の関係は？",
+     "a": "port が違うので別オリジン。same site の判定では port を無視するので同じサイト。",
+     "choices": [
+      "別オリジンだが、same site",
+      "同一オリジン",
+      "別オリジンで、別サイト",
+      "同一オリジンだが、別サイト"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "origin-3",
+   "chapter": "origin",
+   "status": "draft",
+   "text": "**同一オリジンポリシー**は、別オリジンへの「読み取り」を原則禁じる。一方、別オリジンへの書き込み (リンク・リダイレクト・フォーム送信) と埋め込み (`<img>`・`<script src>`・`<iframe>`) は、多くの場合許す。",
+   "thread": [
+    "つまり、別サイトのページから、あなたの銀行サイトへ POST を送ること自体は止められない。これが CSRF の前提。",
+    "読み取りは禁止でも、画像の寸法が読めるなど、埋め込みで情報が漏れることはある。",
+    "別オリジンのスクリプトとは、`window.postMessage` で通信する。",
+    "localStorage や IndexedDB はオリジンごとに分かれ、別オリジンのスクリプトは読み書きできない。"
+   ],
+   "sources": [
+    {
+     "title": "MDN: Same-origin policy",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy",
+     "note": "書き込み・埋め込み・読み取りの扱い、ストレージの分離"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "同一オリジンポリシーが、通常は止めないのは？",
+     "a": "書き込み (リンク・リダイレクト・フォーム送信) は多くの場合許される。読み取りは原則禁止。この非対称さが CSRF の土台になる。",
+     "choices": [
+      "別オリジンのサイトへのフォーム送信",
+      "別オリジンの localStorage の読み取り",
+      "fetch で得た別オリジンの応答本文の読み取り",
+      "別オリジンの iframe の DOM の読み取り"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "origin-4",
+   "chapter": "origin",
+   "status": "draft",
+   "text": "Origin が信頼できる単位として決まらない場合、`Origin` ヘッダーの値は `null` になる。`data:` URI のように固有の識別子を持つ**不透明オリジン (opaque origin)** は、`null` と書かれ、他のどのオリジンとも一致しない。",
+   "thread": [
+    "RFC 6454 は、scheme・host・port の組でないオリジンは `null` と直列化するとしている。",
+    "プライバシーに敏感な文脈でも `null` を送る (MUST)。",
+    "`Origin: null` は、同一オリジンの証拠にならない。許可リストに `null` を入れてはいけない。",
+    "参考: `Origin` ヘッダーはリクエストを開始した側のオリジンを示す。CSRF 対策や CORS の許可判断で使う。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6454 Section 6",
+     "url": "https://www.rfc-editor.org/rfc/rfc6454#section-6",
+     "note": "不透明オリジンの null"
+    },
+    {
+     "title": "RFC 6454 Section 7.3",
+     "url": "https://www.rfc-editor.org/rfc/rfc6454#section-7.3",
+     "note": "プライバシーに敏感な文脈では null を送る"
+    },
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "Origin: null は同一オリジンの証拠ではない"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "`Origin: null` を受け取ったときの扱いとして正しいのは？",
+     "a": "null は不透明オリジンやプライバシーの理由で送られる値で、信頼の根拠にならない。許可リストに入れない。",
+     "choices": [
+      "同一オリジンの証拠にならないので、許可しない",
+      "自サイトからのリクエストとして許可する",
+      "ヘッダーがないので、常に許可する",
+      "ローカルネットワークからなので、許可する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cors-1",
+   "chapter": "cors",
+   "status": "draft",
+   "text": "**CORS** (Cross-Origin Resource Sharing) は、別オリジンのサーバーが「このオリジンのスクリプトに応答を読ませてよい」とブラウザに伝える仕組み。許可は `Access-Control-Allow-Origin` 応答ヘッダーで示す。",
+   "thread": [
+    "同一オリジンポリシーでは、別オリジンへの読み取りは原則禁止。CORS はその例外を作る。",
+    "失敗したとき、JavaScript にはエラーの詳細は渡されない。",
+    "CORS は「サーバーがオプトインして応答を共有する」仕組み。ブラウザが強制するもので、curl など別のクライアントには効かない。"
+   ],
+   "sources": [
+    {
+     "title": "MDN: CORS",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS",
+     "note": "ブラウザが制限し、サーバーが Access-Control-Allow-Origin で共有を許す"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "`Access-Control-Allow-Origin` が決めるのは？",
+     "a": "ブラウザが、別オリジンのスクリプトに応答を渡すかどうかを決める。サーバーの受信や認証・暗号化の判断ではない。",
+     "choices": [
+      "別オリジンのスクリプトが応答を読んでよいか",
+      "サーバーがリクエストを受信してよいか",
+      "ユーザーが認証済みかどうか",
+      "通信が暗号化されるかどうか"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cors-2",
+   "chapter": "cors",
+   "status": "draft",
+   "text": "**単純リクエスト**は事前確認なしでそのまま送られる。`GET`・`HEAD`・`POST` のいずれかで、手動で付けるヘッダーが CORS 安全リスト (safelisted) のものに限られ、`Content-Type` が `application/x-www-form-urlencoded`・`multipart/form-data`・`text/plain` のとき。",
+   "thread": [
+    "これ以外 (`PUT`・`DELETE`、`Authorization` や `Content-Type: application/json` など) は、先に `OPTIONS` で **preflight** を送り、サーバーが許可するか確かめる。",
+    "preflight は `Access-Control-Request-Method` と `Access-Control-Request-Headers` を送り、サーバーは `Access-Control-Allow-Methods` と `Access-Control-Allow-Headers` で答える。",
+    "`Access-Control-Max-Age` で preflight の結果をキャッシュできる。",
+    "単純リクエストが事前確認なしなのは、フォームで以前から送れたため。サーバーはもともと CSRF 対策が必要。"
+   ],
+   "sources": [
+    {
+     "title": "MDN: CORS",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS",
+     "note": "単純リクエストの条件と preflight"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "preflight (`OPTIONS`) が送られるのは？",
+     "a": "application/json は単純リクエストの Content-Type 条件を満たさないので、preflight が送られる。他の 3 つは単純リクエスト。",
+     "choices": [
+      "Content-Type: application/json の POST",
+      "form 形式 (urlencoded) の POST",
+      "ヘッダーを付けない GET",
+      "text/plain の POST"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cors-3",
+   "chapter": "cors",
+   "status": "draft",
+   "text": "**資格情報付き** (Cookie など) のクロスオリジンリクエストでは、`Access-Control-Allow-Origin: *` は使えない。サーバーは明示的にオリジンを指定し、`Access-Control-Allow-Credentials: true` も返す必要がある。",
+   "thread": [
+    "既定では、クロスオリジンの `fetch()` は資格情報を送らない。送るには `credentials: \"include\"` を指定する。",
+    "資格情報付きで `*` が返ると、ブラウザは応答へのアクセスをブロックする。`Allow-Headers`・`Allow-Methods` などでも同様。",
+    "preflight には資格情報を含めてはならない。",
+    "なぜ制限するか: 誰からでも読める応答を、ログイン済みの本人の資格情報付きで返すと、他サイトが本人の情報を読めてしまうため。"
+   ],
+   "sources": [
+    {
+     "title": "MDN: CORS",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS",
+     "note": "資格情報付きリクエストとワイルドカードの制限"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Cookie 付きの `fetch()` を許可するサーバーの応答として正しいのは？",
+     "a": "資格情報付きでは * は使えず、明示的なオリジンが必要。Allow-Credentials: true も必要。",
+     "choices": [
+      "明示的なオリジンと Allow-Credentials: true を返す",
+      "Access-Control-Allow-Origin: * だけを返す",
+      "Allow-Origin を付けず、Cookie だけ返す",
+      "Allow-Credentials: true だけを返す"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cors-4",
+   "chapter": "cors",
+   "status": "draft",
+   "text": "**CORS はサーバーを守る仕組みではない**。リクエストは多くの場合サーバーに届き、CORS が止めるのは、別オリジンのスクリプトが応答を読むこと。状態を変える API の防御は、CORS ではなく CSRF 対策や認可で行う。",
+   "thread": [
+    "単純リクエストは preflight なしで送られるので、サーバーは受信して処理してしまう。",
+    "動的に許可オリジンを返すなら、`Vary: Origin` も付ける。キャッシュが別オリジンへ誤った応答を返さないようにするため。",
+    "OWASP は、`Origin` の許可判定は前方一致ではなく完全なオリジンで行うよう勧める。許可が広すぎると、カスタムヘッダーによる CSRF 対策も弱まる。"
+   ],
+   "sources": [
+    {
+     "title": "MDN: CORS",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS",
+     "note": "サーバーは CSRF を前提に守る、Vary: Origin"
+    },
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "カスタムヘッダーは厳格な CORS が前提、Origin は完全一致"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "CORS を厳しく設定しても防げないのは？",
+     "a": "form 送信は単純リクエストで、CORS の判断なしにサーバーへ届く。CORS が防ぐのは応答の読み取り。状態変更は CSRF 対策で防ぐ。",
+     "choices": [
+      "別サイトのフォームから状態変更の POST が送られること",
+      "別オリジンのスクリプトが応答本文を読むこと",
+      "許可しないヘッダーを付けた fetch が通ること",
+      "許可しないオリジンから資格情報付きで読まれること"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cookie-1",
+   "chapter": "cookie",
+   "status": "draft",
+   "text": "サーバーは `Set-Cookie` で Cookie を渡し、ブラウザは以後のリクエストの `Cookie` ヘッダーで返す。`Cookie` ヘッダーには名前と値しか入らず、サーバーは有効期限や Secure などの属性を見られない。",
+   "thread": [
+    "認証後のセッション ID を持たせる定番の置き場所だが、ブラウザが対象サイトへのリクエストに**自動で付ける**ので、CSRF の原因にもなる。",
+    "`Domain` を付けないと、Cookie は設定したホストだけに返される (host-only)。`Domain` を付けると、そのドメインとサブドメインに広がる。つまり `Domain` を付けるほうが範囲は広い。",
+    "サーバーが `Domain` に指定できるのは、自分のドメインか親ドメインまで。",
+    "仕様は RFC 6265 が現行で、後継の RFC 6265bis は draft。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6265 Section 4.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc6265#section-4.1",
+     "note": "Set-Cookie と Cookie の役割"
+    },
+    {
+     "title": "RFC 6265 Section 4.1.2.3",
+     "url": "https://www.rfc-editor.org/rfc/rfc6265#section-4.1.2.3",
+     "note": "Domain 属性と host-only"
+    },
+    {
+     "title": "MDN: Cookies",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies",
+     "note": "Domain は付けるほうが緩い"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "`Domain` 属性を付けない Cookie の送られ先は？",
+     "a": "Domain を省略すると host-only になり、設定したホストだけに返される。Domain を付けるとサブドメインにも広がる。",
+     "choices": [
+      "設定したホストだけ (サブドメインには送られない)",
+      "そのドメインのすべてのサブドメイン",
+      "同じ site のすべてのホスト",
+      "設定した path 以外のすべて"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cookie-2",
+   "chapter": "cookie",
+   "status": "draft",
+   "text": "**HttpOnly** は、JavaScript (`document.cookie`) から Cookie を読めなくする。**Secure** は、暗号化された HTTPS の経路でだけ送らせる。両方を付けるのがセッション Cookie の基本。",
+   "thread": [
+    "HttpOnly は XSS の影響を和らげる。ただし XSS でも、ページ内からそのユーザーとして API を呼ぶことはできる。トークンの盗難は防げても、悪用は防げない。",
+    "Secure は機密性だけを守る。ネットワーク上の攻撃者は、安全でない経路から Secure な Cookie を上書きできる (RFC 6265 Section 8.6)。",
+    "2 つの属性は独立している。",
+    "経路の保護は、HTTPS と HSTS (この章の末尾) が担う。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6265 Section 4.1.2.6",
+     "url": "https://www.rfc-editor.org/rfc/rfc6265#section-4.1.2.6",
+     "note": "HttpOnly と Secure は独立"
+    },
+    {
+     "title": "RFC 6265 Section 8.6",
+     "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.6",
+     "note": "Secure は完全性を保証しない"
+    },
+    {
+     "title": "MDN: Cookies",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies",
+     "note": "HttpOnly は XSS の緩和"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "HttpOnly を付けた Cookie について正しいのは？",
+     "a": "HttpOnly は document.cookie から読めなくするだけで、リクエストへの付与は変わらない。XSS では、ページ内から本人として API を呼ばれる点は防げない。",
+     "choices": [
+      "JavaScript からは読めないが、リクエストには付く",
+      "ブラウザがリクエストに付けなくなる",
+      "HTTP のときだけ送られる",
+      "XSS が起きても悪用を完全に防げる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cookie-3",
+   "chapter": "cookie",
+   "status": "draft",
+   "text": "**SameSite** は、別サイトから来たリクエストに Cookie を付けるかを決める。`Strict` は同一サイトからのリクエストだけ、`Lax` はそれに加えて別サイトからのトップレベルのナビゲーション (リンクの遷移)、`None` は常に送る (`Secure` が必要)。",
+   "thread": [
+    "属性を省略したときの扱いは、ブラウザによって異なる。MDN は「一部のブラウザは Lax として扱う」と書いている。仕様 (draft) では「Default」という別の扱いで、記述の一部は Lax 相当の動作を含む。省略に頼らず明示するのが安全。",
+    "Lax は、別サイトからの GET の遷移には Cookie を付ける。状態を変える GET は防げない。",
+    "OWASP は、SameSite は多層防御であり、適切な CSRF 対策の代わりにはならないとしている。",
+    "SameSite の判定は origin ではなく site。兄弟サブドメインからのリクエストは same site。"
+   ],
+   "sources": [
+    {
+     "title": "MDN: Cookies",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies",
+     "note": "Strict・Lax・None と省略時のブラウザ差"
+    },
+    {
+     "title": "draft-ietf-httpbis-rfc6265bis",
+     "url": "https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html",
+     "note": "(draft) SameSite の値と、省略時は Default 扱い"
+    },
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "SameSite は多層防御"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SameSite=Lax の Cookie が付くのは？",
+     "a": "Lax は、別サイトからのトップレベルのナビゲーション (リンク遷移) に付く。別サイトからの POST・画像・fetch には付かない。",
+     "choices": [
+      "別サイトのリンクからのトップレベルの遷移",
+      "別サイトのフォームからの POST",
+      "別サイトの画像の読み込み",
+      "別サイトの fetch"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cookie-4",
+   "chapter": "cookie",
+   "status": "draft",
+   "text": "Cookie 名の接頭辞で、属性の条件を強制できる。`__Secure-` は Secure 付きで設定されたことを、`__Host-` は **Secure・`Path=/`・Domain なし**であることを要求する。`__Host-` の Cookie は、設定したホストだけに送られる。",
+   "thread": [
+    "ブラウザは、条件を満たさない接頭辞付き Cookie を拒否する (対応する場合)。これは多層防御の仕組み。",
+    "接頭辞はブラウザが取り除かない。サーバーは接頭辞を含む完全な名前で Cookie を確かめる。",
+    "兄弟サブドメインからセッション Cookie を上書きされる攻撃 (Cookie tossing) に効くのは `__Host-`。Domain 付きにできないため。",
+    "接頭辞の定義は RFC 6265bis (draft)。"
+   ],
+   "sources": [
+    {
+     "title": "draft-ietf-httpbis-rfc6265bis",
+     "url": "https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html",
+     "note": "(draft) __Secure- と __Host- の条件"
+    },
+    {
+     "title": "MDN: Cookies",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies",
+     "note": "接頭辞の強制とサーバー側の確認"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "`__Host-` 接頭辞の Cookie に必要な条件は？",
+     "a": "__Host- は Secure・Path=/・Domain なしを要求し、設定したホストだけに送られる。HttpOnly や SameSite は条件に含まれない。",
+     "choices": [
+      "Secure・Path=/ で、Domain を付けない",
+      "HttpOnly と SameSite=Strict を付ける",
+      "Domain を親ドメインにする",
+      "Path を任意にして、Secure は不要"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cookie-5",
+   "chapter": "cookie",
+   "status": "draft",
+   "text": "Cookie は **port で隔離されない**。同じホストの別 port のサービスが、同じ Cookie を読み書きできる。`Path` も安全のための仕組みではなく、スクリプトからは別の path の Cookie が見える場合がある。",
+   "thread": [
+    "RFC 6265 は、相互に信頼しないサービスを port 違いで同居させ、Cookie で機密を扱ってはいけないと注意している。",
+    "MDN も、`Path` は安全対策として意図されていないと書いている。",
+    "Cookie の範囲は、同一オリジンポリシーとは別の定義。「別オリジンだから Cookie も別」とは限らない。",
+    "信頼できないページと同じホストに、認証の Cookie を置かない。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6265 Section 8.5",
+     "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.5",
+     "note": "port と path で隔離されない"
+    },
+    {
+     "title": "MDN: Same-origin policy",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy",
+     "note": "Cookie は別の origin の定義"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "同じホストの別 port で動くサービスは、Cookie をどう扱えるか？",
+     "a": "Cookie は port では隔離されない。別オリジンでも、同じホストなら Cookie は共有される。",
+     "choices": [
+      "同じ Cookie を読み書きできる",
+      "port が違うので一切見えない",
+      "読めるが、書き換えはできない",
+      "Secure 属性があれば見えない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "csrf-1",
+   "chapter": "csrf",
+   "status": "draft",
+   "text": "**CSRF** (クロスサイトリクエストフォージェリ) は、ログイン済みの利用者のブラウザに、別サイトから本人の権限で操作を送らせる攻撃。Cookie が自動で付くことと、別オリジンへの書き込み (フォーム送信) が許されることが原因。",
+   "thread": [
+    "攻撃者は応答を読めない。狙うのは、パスワード変更・送金など、状態を変える操作。",
+    "OWASP は、CSRF トークンがなければ攻撃者は有効なリクエストを作れないとして、トークンを対策の中心に据えている。",
+    "認証を Cookie に頼る API は影響を受ける。`Authorization` ヘッダーでトークンを付ける API は、ブラウザが自動で付けないので、この種の CSRF の影響は受けにくい。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "CSRF トークンの考え方"
+    },
+    {
+     "title": "MDN: Same-origin policy",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy",
+     "note": "別オリジンへの書き込みは許される"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "CSRF が成立する条件に当たるのは？",
+     "a": "別サイトのフォームからのリクエストにも Cookie が付くことが原因。攻撃者は応答を読めなくてもよい。",
+     "choices": [
+      "ブラウザが Cookie を自動で付ける",
+      "攻撃者が応答本文を読める",
+      "サーバーが HTTP を使っている",
+      "パスワードが推測しやすい"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "csrf-2",
+   "chapter": "csrf",
+   "status": "draft",
+   "text": "**同期トークンパターン**は、サーバーが推測できないトークンをセッションに結び付けて発行し、リクエストにトークンが付いていなければ拒否する。ステートフルな実装に勧められる方式。",
+   "thread": [
+    "トークンはセッションごとの秘密で、サーバー側に保存して照合する。攻撃者はこれを知らないので、有効なリクエストを作れない。",
+    "乱数の質が重要。推測できるトークンでは意味がない (前の章の乱数)。",
+    "トークンは、フォームの hidden フィールドや、API のカスタムヘッダーで送る。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "同期トークンパターン"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "同期トークンパターンで、トークンが CSRF を防げるのはなぜか？",
+     "a": "トークンは推測できない秘密で、別サイトの攻撃者は取得できない。サーバーが照合して、ないものを拒否する。",
+     "choices": [
+      "攻撃者はトークンを知らず、有効なリクエストを作れない",
+      "トークンがあるとブラウザが Cookie を送らなくなる",
+      "トークンで通信が暗号化される",
+      "トークンが毎回サイトを別オリジンにする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "csrf-3",
+   "chapter": "csrf",
+   "status": "draft",
+   "text": "セッションを持たない実装には、**署名付き二重送信 Cookie** が勧められる。トークンをセッションの値と結び付け、HMAC-SHA-256 で署名し、検証時に再計算して**定数時間で比較**する。",
+   "thread": [
+    "署名なしで、Cookie とリクエストの値を比べるだけの素朴な二重送信は、Cookie を注入されると破られるので避ける。",
+    "トークンは、セッション固有の値に明示的に結び付ける。",
+    "ここで、第 1 章の HMAC、定数時間比較、第 4 章の乱数がつながる。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "署名付き二重送信 Cookie、HMAC、定数時間比較"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "署名付き二重送信 Cookie で署名を付ける理由は？",
+     "a": "素朴な二重送信は、Cookie を注入できる攻撃者に破られる。サーバーの秘密で HMAC を付ければ、攻撃者は有効な値を作れない。",
+     "choices": [
+      "Cookie を注入されても、有効なトークンを作れなくするため",
+      "トークンを暗号化して長くするため",
+      "ブラウザの SameSite を有効にするため",
+      "HttpOnly の代わりにするため"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "csrf-4",
+   "chapter": "csrf",
+   "status": "draft",
+   "text": "**SameSite Cookie・Origin 検証・Fetch Metadata** は多層防御。OWASP は、SameSite は適切な CSRF 対策の代わりにならないとしている。Fetch Metadata の `Sec-Fetch-Site` は、CSRF 防御の主要な手がかり。",
+   "thread": [
+    "`Sec-Fetch-Site` が cross-site の状態変更リクエストを拒否できる。非対応のブラウザには、`Origin` の検証で代替する。",
+    "`Origin` は完全なオリジンで比べる。ヘッダーがない、`null` であることは、同一オリジンの証拠にならない。",
+    "カスタムヘッダー (例: `X-CSRF-Token`) は、別オリジンからだと preflight が必要になるので、CORS が厳格であることが前提で効く。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "SameSite・Fetch Metadata・Origin 検証"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SameSite=Lax だけを CSRF 対策にしたとき、残る問題は？",
+     "a": "Lax は別サイトからの GET の遷移に Cookie を付ける。状態変更に GET を使うと防げない。SameSite は多層防御の 1 つ。",
+     "choices": [
+      "状態を変える GET は、別サイトのリンク遷移で実行される",
+      "Cookie が JavaScript から読まれる",
+      "通信が盗聴される",
+      "パスワードが総当たりされる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "csrf-5",
+   "chapter": "csrf",
+   "status": "draft",
+   "text": "**状態を変える操作に GET を使わない**。GET は SameSite=Lax でも防げず、URL に載るので、トークンがログ・履歴・Referer から漏れうる。ログインフォームも CSRF の対象。",
+   "thread": [
+    "ログイン CSRF は、攻撃者のアカウントで被害者をログインさせる攻撃。被害者が入力した情報が、攻撃者のアカウントに残る。",
+    "対策は、ログインフォームにもトークンを付けることと、認証後にセッションを作り直すこと (セッション固定の防止にもなる)。",
+    "重要な操作では、ユーザーの再認証などの確認を追加する。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "GET を使わない、ログイン CSRF"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ログインフォームに CSRF 対策が必要なのはなぜか？",
+     "a": "未認証でも CSRF は起きる。被害者が攻撃者のアカウントでログインさせられると、入力した情報が攻撃者のアカウントに残る。",
+     "choices": [
+      "攻撃者のアカウントで被害者をログインさせられるから",
+      "ログイン前は Cookie が存在しないから",
+      "ログイン時に XSS が起きるから",
+      "パスワードが平文で送られるから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xss-1",
+   "chapter": "xss",
+   "status": "draft",
+   "text": "**XSS** (クロスサイトスクリプティング) は、信頼できないデータがページに入り、攻撃者のスクリプトがそのサイトのオリジンで動いてしまうこと。主な防御は、**出力先の文脈に合わせたエンコード**。",
+   "thread": [
+    "OWASP は、信頼できないデータを加えるすべての場所に防御が必要で、99 か所を守っても 1 か所の漏れで脆弱になるとしている。",
+    "HTML 本文は HTML エンティティ、属性は必ず引用符で囲んで属性エンコード、URL はパーセントエンコード。JavaScript や CSS に信頼できないデータを入れるのは避ける。",
+    "多くのフレームワークは、出力を既定でエスケープする。これを使う。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP XSS Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
+     "note": "文脈ごとのエンコード"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "XSS の防御として基本になるのは？",
+     "a": "脆弱性は、信頼できないデータをどの文脈に出力するかで決まる。HTTPS や Secure は、スクリプトの注入を防がない。",
+     "choices": [
+      "出力先の文脈に合わせてエンコードする",
+      "入力時に特定の文字を一度だけ削除する",
+      "Cookie に Secure を付ける",
+      "HTTPS に切り替える"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xss-2",
+   "chapter": "xss",
+   "status": "draft",
+   "text": "フレームワークの**エスケープを避ける API**と、DOM の危険な書き込み先 (sink) が、XSS の典型的な入口。`innerHTML` ではなく、`textContent` や `value` を使う。",
+   "thread": [
+    "例: React の `dangerouslySetInnerHTML`、Angular の `bypassSecurityTrustAs*`、Lit の `unsafeHTML`。名前の通り、検証済みのデータにだけ使う。",
+    "HTML を受け付ける必要があるときは、保守されたサニタイザー (例: DOMPurify) を使い、サニタイズ後に加工しない。",
+    "WAF は、文脈に応じたエンコードの代わりにならない。",
+    "イベントハンドラ属性 (`onclick` など) は危険な文脈。`addEventListener()` を使う。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP XSS Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
+     "note": "エスケープ回避 API・DOM sink・サニタイザー"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "利用者の入力をページに表示するとき、安全な書き方は？",
+     "a": "textContent は文字列として扱うので、HTML として解釈されない。他の 3 つは入力を HTML やコードとして解釈しうる。",
+     "choices": [
+      "textContent に代入する",
+      "innerHTML に代入する",
+      "入力をそのまま script 要素に入れる",
+      "dangerouslySetInnerHTML に渡す"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xss-3",
+   "chapter": "xss",
+   "status": "draft",
+   "text": "XSS でトークンが盗まれる経路は、`document.cookie` や localStorage を読むこと。**HttpOnly** の Cookie は JavaScript から読めないので窃取は防げるが、攻撃者のスクリプトは、ページ内から本人として API を呼べる。",
+   "thread": [
+    "localStorage はオリジンごとのストレージで、同じオリジンのスクリプトなら読める。XSS のスクリプトは同じオリジンで動くので、読める。",
+    "OWASP は、XSS はすべての CSRF 対策を破りうると警告している。スクリプトがページ内で CSRF トークンを取得して使えるため。",
+    "だから、XSS の防御が先、CSRF 対策や HttpOnly は、その上の層。"
+   ],
+   "sources": [
+    {
+     "title": "MDN: Cookies",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies",
+     "note": "HttpOnly は JavaScript から読めない"
+    },
+    {
+     "title": "MDN: Same-origin policy",
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Same-origin_policy",
+     "note": "localStorage はオリジン単位"
+    },
+    {
+     "title": "OWASP CSRF Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html",
+     "note": "XSS はすべての CSRF 対策を破りうる"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "HttpOnly の Cookie を使っていても、XSS で起きうるのは？",
+     "a": "HttpOnly は Cookie の読み取りを防ぐが、スクリプトは同じオリジンで本人として動けるので、API を呼べる。",
+     "choices": [
+      "ページ内から本人の権限で API を呼ばれる",
+      "Cookie の値を document.cookie で読まれる",
+      "Cookie の Secure 属性が外れる",
+      "通信が平文になる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xss-4",
+   "chapter": "xss",
+   "status": "draft",
+   "text": "**CSP** (Content Security Policy) は、読み込める・実行できるスクリプトを制限する。strict CSP は、**nonce** か**ハッシュ**を使う。nonce は、HTTP 応答ごとに生成する、使い捨てのランダム値。",
+   "thread": [
+    "`strict-dynamic` を付けると、nonce かハッシュで信頼されたスクリプトが読み込むスクリプトも信頼される。",
+    "nonce は応答ごとに新しく作り、推測できないこと。全 script タグに自動で nonce を付けるミドルウェアは、注入されたスクリプトにも付けてしまうので危険。",
+    "ハッシュは、空白 1 文字の変更でも合わなくなる。",
+    "推奨例は、`base-uri 'none'` と `object-src 'none'` も指定すること。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Content Security Policy Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html",
+     "note": "strict CSP・nonce・ハッシュ・strict-dynamic・base-uri・object-src"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "CSP の nonce について正しいのは？",
+     "a": "nonce は応答ごとの使い捨てのランダム値。固定や推測可能だと、攻撃者が注入したスクリプトに同じ値を付けられる。",
+     "choices": [
+      "応答ごとに生成する、推測できない使い捨ての値",
+      "サイトで固定の値にして、全ページで使う",
+      "スクリプトの内容のハッシュ値",
+      "ユーザー ID から計算する値"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "xss-5",
+   "chapter": "xss",
+   "status": "draft",
+   "text": "**CSP は XSS の唯一の防御にしない**。OWASP は、CSP を多層防御と位置づけ、安全な開発の実践が主な防御としている。導入時は `Content-Security-Policy-Report-Only` で、ブロックせずに違反の報告だけを集められる。",
+   "thread": [
+    "Report-Only は、ブロックする CSP と並行して使うこともできる。導入前の確認に使われる。",
+    "`frame-ancestors` は、このページを埋め込めるサイトを制御する。`X-Frame-Options` の後継で、`<meta>` では無視され、`default-src` にもフォールバックしない。",
+    "Trusted Types は、危険な DOM の書き込みを制限できるが、入力をサニタイズはしない。"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Content Security Policy Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html",
+     "note": "多層防御・Report-Only・frame-ancestors"
+    },
+    {
+     "title": "OWASP XSS Prevention Cheat Sheet",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Cross_Site_Scripting_Prevention_Cheat_Sheet.html",
+     "note": "CSP は多層防御、Trusted Types"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "CSP を新しく導入するとき、ブロックせずに影響を確かめる方法は？",
+     "a": "Report-Only は違反を報告するだけで、ブロックしない。段階的な導入に使う。",
+     "choices": [
+      "Content-Security-Policy-Report-Only を使う",
+      "frame-ancestors を * にする",
+      "nonce を固定値にする",
+      "script-src を指定しない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "transport-1",
+   "chapter": "transport",
+   "status": "draft",
+   "text": "認証の Cookie やトークンは、HTTPS で運ぶ。`Secure` 属性は Cookie を暗号化された経路でだけ**送らせる**が、ネットワーク上の攻撃者が、安全でない経路から Secure な Cookie を**上書きする**ことは防げない。",
+   "thread": [
+    "RFC 6265 は、Secure が保護するのは機密性だけで、完全性は保証しないとしている (Section 8.6)。",
+    "RFC 6797 は、安全でない接続での盗聴と Cookie の窃取、DNS のなりすましなどの能動的な攻撃を脅威として挙げている。",
+    "経路を HTTPS に固定する仕組みが HSTS。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6265 Section 8.6",
+     "url": "https://www.rfc-editor.org/rfc/rfc6265#section-8.6",
+     "note": "Secure は完全性を保証しない"
+    },
+    {
+     "title": "RFC 6797 Section 2.3.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc6797#section-2.3.1",
+     "note": "受動的・能動的な攻撃者の脅威"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Cookie に Secure を付けても残る問題は？",
+     "a": "Secure は機密性だけを守る。ネットワーク上の攻撃者は、安全でない経路から Secure な Cookie を上書きできる。",
+     "choices": [
+      "安全でない経路から、Cookie を上書きされうる",
+      "HTTPS でも Cookie が送られない",
+      "Cookie が JavaScript から読める",
+      "Cookie の有効期限が失われる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "transport-2",
+   "chapter": "transport",
+   "status": "draft",
+   "text": "**HSTS** (HTTP Strict Transport Security) は、`Strict-Transport-Security` ヘッダーで、そのホストに HTTPS だけでアクセスするようブラウザに指示する。`max-age` (秒) は必須で、`includeSubDomains` を付けるとサブドメインにも適用する。",
+   "thread": [
+    "ブラウザは、HSTS を覚えているホストへの `http` の URL を、読み込む前に `https` に書き換える。",
+    "`max-age=0` で、そのホストの HSTS の設定を取り消す。",
+    "`includeSubDomains` は、`max-age` が 0 のときは無視される。",
+    "RFC 6797 のヘッダーで定義されるのは `max-age` と `includeSubDomains` だけ。`preload` は RFC の外 (次のポスト)。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6797 Section 6.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc6797#section-6.1",
+     "note": "ヘッダーと max-age・includeSubDomains"
+    },
+    {
+     "title": "RFC 6797 Section 8.3",
+     "url": "https://www.rfc-editor.org/rfc/rfc6797#section-8.3",
+     "note": "URI の書き換え"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "HSTS を覚えたブラウザが、`http://` の URL を開くときの動作は？",
+     "a": "HSTS ホストの http の URL は、読み込む前に https に書き換えられる。",
+     "choices": [
+      "https に書き換えてからリクエストを送る",
+      "http のまま送り、応答でリダイレクトを待つ",
+      "利用者に警告を出して選ばせる",
+      "Cookie だけを暗号化して送る"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "transport-3",
+   "chapter": "transport",
+   "status": "draft",
+   "text": "HSTS ヘッダーは、**HTTPS の応答でだけ有効**。ブラウザは、安全でない経路で受け取った HSTS ヘッダーを無視しなければならない (MUST)。HSTS を有効にしたホストでは、TLS のエラーや警告で接続を終了し、利用者に回避させない。",
+   "thread": [
+    "サーバーは、HTTP の応答に HSTS ヘッダーを付けてはならない (MUST NOT)。",
+    "HTTP への要求には、HTTPS への恒久的なリダイレクト (301 など) を返すのが SHOULD。",
+    "証明書エラーを利用者が「続行」できると、中間者攻撃を通してしまう。HSTS は、それを許さない。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6797 Section 8.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc6797#section-8.1",
+     "note": "安全でない経路の HSTS ヘッダーは無視"
+    },
+    {
+     "title": "RFC 6797 Section 7.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc6797#section-7.2",
+     "note": "HTTP に HSTS を付けない、リダイレクト"
+    },
+    {
+     "title": "RFC 6797 Section 8.4",
+     "url": "https://www.rfc-editor.org/rfc/rfc6797#section-8.4",
+     "note": "TLS エラーで接続を終了"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "HSTS ホストで証明書エラーが出たときの正しい動作は？",
+     "a": "HSTS では、安全なトランスポートのエラーや警告で接続を終了する。回避を許すと、中間者攻撃を通してしまう。",
+     "choices": [
+      "接続を終了し、利用者に回避させない",
+      "警告を出して、続行を選ばせる",
+      "http に切り替えて接続する",
+      "エラーを無視して、キャッシュを使う"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "transport-4",
+   "chapter": "transport",
+   "status": "draft",
+   "text": "HSTS は、**初回の訪問**を守れない。ブラウザがまだ HSTS ヘッダーを受け取っていないため。RFC 6797 は、緩和策として、利用者の設定と、ブラウザに組み込まれたリスト (pre-loaded list) を挙げている。",
+   "thread": [
+    "HSTS プリロードは、`max-age` が 1 年 (31536000 秒) 以上、`includeSubDomains` と `preload` を付けたヘッダーなどの条件を満たしたドメインを、ブラウザのリストに載せる仕組み。",
+    "プリロードは RFC 6797 の仕様ではなく、ブラウザ側の運用。条件は hstspreload.org にある。",
+    "同サイトは、主要ブラウザが HTTP のナビゲーションを自動で HTTPS にしているので、プリロードは推奨しないとも書いている。",
+    "サブドメインを含めて HTTPS 化できてから設定する。"
+   ],
+   "sources": [
+    {
+     "title": "RFC 6797 Section 14.6",
+     "url": "https://www.rfc-editor.org/rfc/rfc6797#section-14.6",
+     "note": "初回の訪問のブートストラップの問題"
+    },
+    {
+     "title": "RFC 6797 Section 12.3",
+     "url": "https://www.rfc-editor.org/rfc/rfc6797#section-12.3",
+     "note": "組み込みのリスト"
+    },
+    {
+     "title": "HSTS Preload List",
+     "url": "https://hstspreload.org/",
+     "note": "登録の条件"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "HSTS だけでは守れないのは？",
+     "a": "ブラウザは、まだ HSTS ヘッダーを受け取っていないので、初回は http で接続しうる。プリロードのリストで補う。",
+     "choices": [
+      "ヘッダーを受け取る前の、初回の訪問",
+      "2 回目以降の http の URL",
+      "max-age の期間中の訪問",
+      "証明書エラーが出た接続"
+     ]
+    }
+   ]
+  }
+ ]
 }

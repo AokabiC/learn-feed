@@ -1,0 +1,810 @@
+{
+ "id": "sessions-tokens",
+ "title": "セッションとトークン",
+ "icon": "🎫",
+ "color": "#00b4d8",
+ "description": "ログイン後の状態をどう保つか。セッション ID、有効期限と再認証、JWT、トークンの置き場所、ログアウトと失効を扱う。",
+ "level": 2,
+ "chapters": [
+  {
+   "id": "session-basics",
+   "title": "1. セッション ID と Cookie セッション",
+   "explain": {
+    "q": "Cookie でログイン状態を保つ仕組みと、セッション ID に求められる性質・固定化対策を説明すると？",
+    "points": [
+     "セッション ID は認証の直後にサーバーが発行する推測不能な秘密で、ID 自体は意味を持たない文字列にする",
+     "認証時と権限変更時に ID を作り直し、自分が発行していない ID は受け付けない (固定化対策)",
+     "Cookie は Secure・HttpOnly・SameSite などの属性で守る"
+    ]
+   }
+  },
+  {
+   "id": "lifetime",
+   "title": "2. 有効期限と再認証",
+   "explain": {
+    "q": "セッションの有効期限と再認証は、どう設計する？",
+    "points": [
+     "無操作 (idle) と絶対 (absolute) の 2 種類の期限をサーバー側で強制する",
+     "期限の長さは保護レベルで変える。NIST は AAL ごとに上限を示す",
+     "重要な操作の前や危険な兆候があるときは、期限内でも再認証を求める"
+    ]
+   }
+  },
+  {
+   "id": "tokens",
+   "title": "3. JWT を自前のセッションに使う",
+   "explain": {
+    "q": "JWT をセッションに使うとき、何に注意する？",
+    "points": [
+     "JWT は署名で改ざんを防ぐだけで、中身は暗号化されない",
+     "検証は署名だけでなく、アルゴリズム、exp、iss、aud、type まで行う",
+     "サーバーに状態を持たない設計は即時失効と相性が悪く、失効の仕組みを足すと実質ステートフルになる"
+    ]
+   }
+  },
+  {
+   "id": "storage",
+   "title": "4. トークンの置き場所",
+   "explain": {
+    "q": "ブラウザでトークンやセッション ID をどこに置くべきか？",
+    "points": [
+     "localStorage や sessionStorage には置かない。XSS で盗まれる",
+     "HttpOnly で Secure の Cookie か、サーバー側で持つ BFF に任せる",
+     "保管場所を工夫しても、XSS の攻撃者が新しいトークンを取得する経路は塞げない"
+    ]
+   }
+  },
+  {
+   "id": "logout",
+   "title": "5. ログアウトと失効",
+   "explain": {
+    "q": "本当に「ログアウトした」状態にするには？",
+    "points": [
+     "サーバー側でセッションを無効にする。クライアントで削除するだけでは足りない",
+     "同じ論理セッションのすべての ID を同時に失効させる",
+     "アカウント無効化や認証情報の変更では、他のセッションも終了させる",
+     "アクセストークンはセッションより長く生きうる"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "session-basics-1",
+   "chapter": "session-basics",
+   "status": "draft",
+   "text": "セッションとは、認証の結果を使い回すための仕組み。認証のたびに資格情報を求めると使い勝手が悪く、回避策 (有効化要素のキャッシュなど) が増えて認証の意図が損なわれるため、認証後はサーバーが発行した秘密 (セッションシークレット) の所持で本人継続を判断する。",
+   "thread": [
+    "NIST SP 800-63B-4 は、この秘密がソフトウェア (ブラウザなど) とサービスを結びつけるものだと定める。Web ではセッション Cookie が典型例",
+    "Cookie は認証器ではなく、セッション期間だけ使う短命の秘密という位置づけ",
+    "「ログインしたままにする」機能は、認証の代わりに使ってはいけない (AAL2 で、無操作の制限は超えたが全体の期限は超えていない場合の再認証に限る)"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Session Management",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/session/#sessmgmt",
+     "note": "セッションを使う理由"
+    },
+    {
+     "title": "NIST SP 800-63B-4 Session Bindings",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/session/#bindings",
+     "note": "セッションシークレットの定義と「remember me」の制限"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "NIST SP 800-63B-4 で、セッション Cookie の位置づけとして正しいものは？",
+     "a": "Cookie は認証器ではなく短期の秘密として扱う。恒久的な認証器とみなすと、盗まれたときの影響が長く残る。",
+     "choices": [
+      "認証器ではなく、セッション期間だけ使う秘密",
+      "パスワードの代わりに使える恒久的な認証器",
+      "長期間保存するほど安全な識別子",
+      "ユーザーの属性を入れて持ち回る入れ物"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "session-basics-2",
+   "chapter": "session-basics",
+   "status": "draft",
+   "text": "セッション ID は暗号論的擬似乱数生成器 (CSPRNG) で作り、推測できない長さにする。NIST は 64 ビット以上、OWASP Cheat Sheet も 64 ビット以上のエントロピーを求める。一方 OWASP ASVS 5.0 は参照トークンに 128 ビット以上を要求する。",
+   "thread": [
+    "長さではなくエントロピーが重要。一部が固定や予測可能なら、有効なエントロピーはその分減る",
+    "16 進表記で 64 ビットを得るには 16 文字以上が必要 (OWASP)",
+    "ID は意味を持たない不透明な文字列にする。NIST は Cookie に平文の個人情報を入れてはならないとする",
+    "フレームワーク既定の名前 (JSESSIONID など) は技術の指紋になるため、汎用的な名前に変えることを OWASP は勧める"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Session Management Cheat Sheet: Session ID Entropy",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#session-id-entropy",
+     "note": "64 ビット以上と CSPRNG"
+    },
+    {
+     "title": "OWASP ASVS 5.0 V7.2",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md#v72-fundamental-session-management-security",
+     "note": "7.2.3 の 128 ビット"
+    },
+    {
+     "title": "NIST SP 800-63B-4 Session Bindings",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/session/#bindings",
+     "note": "64 ビット以上"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ランダムな 16 文字の 16 進セッション ID のうち、前半 8 文字が固定のとき、有効なエントロピーは？",
+     "a": "16 進 1 文字は 4 ビット。ランダムな 8 文字は 32 ビットで、OWASP は 64 ビット未満を不十分とする。",
+     "choices": [
+      "32 ビット程度で、不足している",
+      "64 ビットあり、基準を満たす",
+      "128 ビットあり、十分に安全",
+      "固定部分があるほど安全になる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "session-basics-3",
+   "chapter": "session-basics",
+   "status": "draft",
+   "text": "セッション固定化は、攻撃者が決めた ID を被害者に使わせ、ログイン後にその ID で乗っ取る攻撃。対策は、認証 (再認証を含む) のたびに新しい ID を発行して古い ID を無効にすること。権限が変わるときも同様にする。",
+   "thread": [
+    "OWASP ASVS 7.2.4 は、認証と再認証で新しいセッショントークンを作り、現在のトークンを終了するよう求める",
+    "サーバーが発行していない ID は受け付けず、新しい ID を返す (strict 方式)。受け取った時点で不審な動きとして検知対象にもできる",
+    "ID は URL に載せない。リンク、ログ、Referer、履歴から漏れ、固定化もしやすくなる",
+    "認証前後で別の ID (名前) を使う方法もある"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Session Management Cheat Sheet: Renew the Session ID",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renew-the-session-id-after-any-privilege-level-change",
+     "note": "権限変更時の再生成と固定化"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: Permissive and Strict",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#session-id-generation-and-verification-permissive-and-strict-session-management",
+     "note": "未発行 ID を受け付けない"
+    },
+    {
+     "title": "OWASP ASVS 5.0 V7.2",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md#v72-fundamental-session-management-security",
+     "note": "7.2.4"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "セッション固定化への基本的な対策は？",
+     "a": "攻撃者が事前に知っている ID をログイン後に使わせないことが目的。ID を長くしても、攻撃者が決めた値を使わされる問題は解決しない。",
+     "choices": [
+      "認証のたびに新しい ID を発行し古い ID を無効にする",
+      "ログイン前のセッション ID を長くする",
+      "ログイン後も同じ ID を使い続ける",
+      "セッション ID を URL に入れて追跡する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "session-basics-4",
+   "chapter": "session-basics",
+   "status": "draft",
+   "text": "セッション Cookie には属性を付けて守る。NIST は Secure を必須 (SHALL) とし、HttpOnly、`__Host-` 接頭辞と `Path=/`、`SameSite=Lax` または `Strict` を推奨 (SHOULD) する。",
+   "thread": [
+    "HttpOnly は JavaScript から読めなくし、XSS による Cookie の窃取を防ぐ。ただし XSS で同じセッションを使った操作までは防げない",
+    "`__Host-` は Secure、Domain なし、`Path=/` をブラウザが強制し、サブドメインからの偽造を防ぐ",
+    "SameSite は CSRF の多層防御であり、CSRF トークンの代わりではない (OWASP)",
+    "Domain 属性は広く設定せず、設定しないのが望ましい。広いと同じドメインの別アプリから ID を差し込まれる",
+    "有効期限属性はタイムアウトの代わりにならない。期限はサーバー側で強制する"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Browser Cookies",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/session/#sesscookies",
+     "note": "属性の MUST / SHOULD"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: Cookies",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#cookie-name-prefixes",
+     "note": "`__Host-` と SameSite の位置づけ"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "NIST SP 800-63B-4 でセッション Cookie に必須 (SHALL) とされている属性は？",
+     "a": "必須は Secure。HttpOnly、`__Host-`、SameSite は推奨 (SHOULD) で、MUST との区別が問われる。",
+     "choices": [
+      "Secure (HTTPS でのみ送る)",
+      "HttpOnly",
+      "SameSite=Strict",
+      "`__Host-` 接頭辞"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lifetime-1",
+   "chapter": "lifetime",
+   "status": "draft",
+   "text": "セッションの期限は 2 種類ある。無操作が続いたときに切れる無操作タイムアウトと、操作の有無にかかわらず切れる全体 (絶対) タイムアウト。操作で更新されるのは前者だけで、後者は再認証でのみ延びる。",
+   "thread": [
+    "NIST は、活動があると無操作タイムアウトがリセットされ、再認証で両方がリセットされると説明する",
+    "無操作タイムアウトだけでは、攻撃者がセッションを使い続ける間は切れない (OWASP)。絶対タイムアウトが乗っ取りの寿命を区切る",
+    "OWASP は、有効期限をクライアントの Cookie 属性に頼らず、サーバー側で強制するよう求める"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Reauthentication",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/session/#sessionreauthn",
+     "note": "2 種類のタイムアウトとリセット条件"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: Idle Timeout",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#idle-timeout",
+     "note": "無操作タイムアウトの限界"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: Absolute Timeout",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#absolute-timeout",
+     "note": "絶対タイムアウトの役割"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "攻撃者が 1 分おきにリクエストしてセッションを使い続けるとき、最終的に切れるのは？",
+     "a": "操作のたびに無操作タイムアウトは更新されるため、切れるのは絶対タイムアウトのときだけ。",
+     "choices": [
+      "絶対タイムアウトに達したとき",
+      "無操作タイムアウトに達したとき",
+      "Cookie のブラウザ側の期限に達したとき",
+      "切れることはない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lifetime-2",
+   "chapter": "lifetime",
+   "status": "draft",
+   "text": "NIST SP 800-63B-4 は保証レベル (AAL) ごとに再認証の上限を示す。AAL2 は全体 24 時間以内、無操作 1 時間以内 (どちらも SHOULD)。AAL3 は全体 12 時間以内 (SHALL)、無操作 15 分以内 (SHOULD)。",
+   "thread": [
+    "AAL1 は全体 30 日以内が SHOULD で、無操作タイムアウトは任意",
+    "同じ「期限」でも SHALL と SHOULD が混在する。AAL3 の全体期限だけが必須",
+    "数値は上限であり、リスクが高いアプリはより短くしてよい"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 AAL1 Reauthentication",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/aal/#aal1reauth",
+     "note": "AAL1 の上限"
+    },
+    {
+     "title": "NIST SP 800-63B-4 AAL2 Reauthentication",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/aal/#aal2reauth",
+     "note": "AAL2 の上限"
+    },
+    {
+     "title": "NIST SP 800-63B-4 AAL3 Reauthentication",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/aal/#aal3reauth",
+     "note": "AAL3 の上限"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "NIST SP 800-63B-4 で、全体の期限が必須 (SHALL) とされているのは？",
+     "a": "必須は AAL3 の全体期限だけ。ほかは SHOULD。",
+     "choices": [
+      "AAL3 の 12 時間以内",
+      "AAL1 の 30 日以内",
+      "AAL2 の 24 時間以内",
+      "AAL2 の無操作 1 時間以内"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lifetime-3",
+   "chapter": "lifetime",
+   "status": "draft",
+   "text": "OWASP は、期限の目安をアプリの価値で分ける。無操作は高価値のアプリで 2〜5 分、低リスクなら 15〜30 分。絶対タイムアウトは、1 営業日を想定して 4〜8 時間が例として挙げられる。",
+   "thread": [
+    "OWASP の数値は目安で、NIST の AAL のような規範ではない",
+    "更新用の期限 (renewal timeout) を設け、ID を定期的に作り直す方法もある。盗まれた ID の価値を下げられる",
+    "ASVS 5.0 は 7.3.1 で無操作、7.3.2 で絶対タイムアウトを求め、7.1.1 でその値を文書化するよう定める"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Session Management Cheat Sheet: Idle Timeout",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#idle-timeout",
+     "note": "2〜5 分と 15〜30 分"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: Absolute Timeout",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#absolute-timeout",
+     "note": "4〜8 時間"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: Renewal Timeout",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#renewal-timeout",
+     "note": "更新タイムアウト"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "OWASP が無操作タイムアウトの目安を短くすべきとするのは？",
+     "a": "価値が高いほど短くする。低リスクなら 15〜30 分とされる。",
+     "choices": [
+      "高価値のアプリ (2〜5 分)",
+      "低リスクのアプリ",
+      "利用者が少ないアプリ",
+      "モバイルアプリ全般"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lifetime-4",
+   "chapter": "lifetime",
+   "status": "draft",
+   "text": "期限内でも再認証を求める場面がある。ASVS 7.5.1 は、メールアドレス、電話番号、MFA の変更の前に完全な再認証を求める。OWASP も、危険な兆候 (IP の変化、重要な操作など) があるときの再認証を勧める。",
+   "thread": [
+    "7.5.3 (L3) は、極めて機密性の高い操作に追加の認証を求める",
+    "再認証したら、ID も作り直す (7.2.4)",
+    "同時セッション数の扱いはアプリの方針として決め、文書化する (7.1.2)"
+   ],
+   "sources": [
+    {
+     "title": "OWASP ASVS 5.0 V7.5",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md",
+     "note": "7.5.1 から 7.5.3"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: Reauthentication After Risk Events",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#reauthentication-after-risk-events_1",
+     "note": "危険な兆候での再認証"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: Simultaneous Session Logons",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#simultaneous-session-logons",
+     "note": "同時ログイン"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ASVS 5.0 7.5.1 で完全な再認証が求められる操作は？",
+     "a": "アカウントの回復や乗っ取りに直結する情報の変更が対象。",
+     "choices": [
+      "メール、電話番号、MFA の変更",
+      "記事の閲覧",
+      "表示言語の変更",
+      "通知音の切り替え"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lifetime-5",
+   "chapter": "lifetime",
+   "status": "draft",
+   "text": "外部の IdP でログインしている場合、アプリと IdP のセッションは別物。NIST は両者が独立していて、再認証については RP (アプリ) 側が決定権を持つとする。",
+   "thread": [
+    "IdP でログアウトしても、アプリのセッションは自動では切れない",
+    "アプリは IdP の期限を当てにせず、自分の期限を決めて強制する",
+    "連携時の期限の整合は ASVS 7.1.3 が文書化を求める。連携ログアウトは 08 で扱う"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Reauthentication",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/session/#sessionreauthn",
+     "note": "RP と IdP のセッションの独立"
+    },
+    {
+     "title": "OWASP ASVS 5.0 V7.1",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md",
+     "note": "7.1.3 の連携セッションの調整"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RP と IdP のセッションの関係として正しいものは？",
+     "a": "別々に期限を持つ。アプリは自分の期限を決めて強制する。",
+     "choices": [
+      "独立していて、RP が再認証の決定権を持つ",
+      "IdP が切れると RP も必ず切れる",
+      "RP は IdP の期限をそのまま使う",
+      "同じ Cookie を共有する"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens-1",
+   "chapter": "tokens",
+   "status": "draft",
+   "text": "JWT は自己完結型トークンで、署名付きでも暗号化されているとは限らない。署名された JWT の中身は誰でも読めるため、秘密情報を入れてはならない。",
+   "thread": [
+    "ASVS V9 は、自己完結型トークンと、サーバーに状態を持つ参照トークンを区別する",
+    "参照トークンは中身を持たず、サーバーが照会して意味を解決する。セッション ID はその一種",
+    "機密を守りたいなら JWE などの暗号化が別途必要 (OWASP JWT Cheat Sheet)"
+   ],
+   "sources": [
+    {
+     "title": "OWASP ASVS 5.0 V9",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x18-V9-Self-contained-Tokens.md",
+     "note": "自己完結型と参照トークンの定義"
+    },
+    {
+     "title": "OWASP JWT Cheat Sheet: Signed JWTs Are Not Confidential",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html#signed-jwts-are-not-confidential",
+     "note": "署名は機密性を与えない"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "署名だけが付いた JWT について正しいものは？",
+     "a": "署名が保証するのは完全性だけ。機密性は別の仕組みが必要。",
+     "choices": [
+      "改ざんは検知できるが、中身は読める",
+      "中身も暗号化されている",
+      "秘密情報を入れても安全",
+      "署名があれば失効も自動で行われる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens-2",
+   "chapter": "tokens",
+   "status": "draft",
+   "text": "JWT の検証は署名の確認だけでは足りない。ASVS 9.1 は署名の検証、許可するアルゴリズムの限定 (「none」を拒否)、鍵の取得元の信頼を求める。9.2 は exp と nbf、トークンの種類、aud の確認を求める。",
+   "thread": [
+    "RFC 7519 では exp の時刻以降は受理してはならない (MUST NOT)。nbf には数分程度の許容を持たせてよい",
+    "9.2.4: 1 つの鍵を複数のオーディエンスで使うなら、オーディエンスごとの制限を設ける",
+    "jku、x5u、jwk ヘッダーは許可リストで確認する (9.1.3)"
+   ],
+   "sources": [
+    {
+     "title": "OWASP ASVS 5.0 V9.1",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x18-V9-Self-contained-Tokens.md",
+     "note": "9.1.1 から 9.1.3"
+    },
+    {
+     "title": "OWASP ASVS 5.0 V9.2",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x18-V9-Self-contained-Tokens.md",
+     "note": "9.2.1 から 9.2.4"
+    },
+    {
+     "title": "RFC 7519 4.1.4 exp",
+     "url": "https://www.rfc-editor.org/rfc/rfc7519",
+     "note": "exp の扱い"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ASVS 9.1.2 が求めるアルゴリズムの扱いは？",
+     "a": "攻撃者が選べるヘッダーの alg を信頼してはならない。",
+     "choices": [
+      "許可リストで限定し、「none」を受け付けない",
+      "ヘッダーの alg をそのまま信頼する",
+      "署名の検証を省略してよい",
+      "強いアルゴリズムなら無制限に許す"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens-3",
+   "chapter": "tokens",
+   "status": "draft",
+   "text": "JWT 実装の定番の落とし穴は、alg を攻撃者に選ばせること。「none」で署名を省略させる、RS256 の公開鍵を HS256 の秘密鍵として使わせる (鍵の取り違え) などがある。RFC 8725 はこれらへの対策を挙げる。",
+   "thread": [
+    "対策は、ライブラリに期待するアルゴリズムを渡し、鍵とアルゴリズムの対応を固定すること (RFC 8725 の 3.1)",
+    "同じ発行元が別用途で出した JWT の取り違え (cross-JWT confusion) は、aud や typ で防ぐ (2.8、3.9、3.11)",
+    "kid や jku は、インジェクションや SSRF の入口になる (3.10)"
+   ],
+   "sources": [
+    {
+     "title": "RFC 8725 2.1 Weak Signatures and Insufficient Signature Validation",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725.html",
+     "note": "none と鍵の取り違え"
+    },
+    {
+     "title": "RFC 8725 3.1 Perform Algorithm Verification",
+     "url": "https://www.rfc-editor.org/rfc/rfc8725.html",
+     "note": "アルゴリズムの検証"
+    },
+    {
+     "title": "OWASP JWT Cheat Sheet: Key Type Confusion",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html#key-type-confusion",
+     "note": "鍵種別の取り違え"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RS256 の公開鍵を HS256 の鍵として使わせる攻撃への基本的な対策は？",
+     "a": "公開鍵は公開されている前提。検証側がアルゴリズムを決める。",
+     "choices": [
+      "鍵ごとに期待するアルゴリズムを固定する",
+      "ヘッダーの alg に従って検証する",
+      "公開鍵を秘密にする",
+      "署名の検証を二重に行う"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokens-4",
+   "chapter": "tokens",
+   "status": "draft",
+   "text": "JWT を「ステートレスなセッション」として使うのは推奨されない。OWASP JWT Cheat Sheet は、サーバーが状態を持たない利点が、即時失効できない欠点と引き換えだとする。失効のために拒否リストを持てば、ステートフルになる。",
+   "thread": [
+    "ASVS 7.4.1: 自己完結型トークンの場合、拒否リスト、ユーザーごとの not-before 時刻、ユーザーごとの鍵ローテーションのいずれかで無効化する",
+    "拒否リストのキーは、トークンやそのハッシュではなく jti と iss の組にする (署名のバリエーションで回避されるため)",
+    "短い有効期限で緩和できるが、即時失効はできない"
+   ],
+   "sources": [
+    {
+     "title": "OWASP JWT Cheat Sheet: Not Using JWTs",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html#not-using-jwts",
+     "note": "セッションに使うことへの注意"
+    },
+    {
+     "title": "OWASP JWT Cheat Sheet: JWT Denylist",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html#jwt-denylist",
+     "note": "拒否リストの作り方"
+    },
+    {
+     "title": "OWASP ASVS 5.0 V7.4",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md",
+     "note": "7.4.1"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ASVS 7.4.1 が自己完結型トークンの無効化に認めている方法は？",
+     "a": "自己完結型トークンは、サーバー側に何らかの状態を持たないと失効できない。",
+     "choices": [
+      "拒否リスト、ユーザーごとの not-before、鍵ローテーション",
+      "クライアントでトークンを削除するだけ",
+      "有効期限を長くする",
+      "何もしない"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "storage-1",
+   "chapter": "storage",
+   "status": "draft",
+   "text": "NIST は、セッションシークレットを Local Storage に置くべきでない (SHOULD NOT) とする。同じオリジンの JavaScript から読めるため、XSS で盗まれる。OWASP も、トークンを localStorage や sessionStorage に置かないよう勧める。",
+   "thread": [
+    "HttpOnly Cookie は JavaScript から読めない。XSS の被害は減るが、ブラウザ経由の操作までは防げない",
+    "代わりに HttpOnly、Secure、SameSite の Cookie か、BFF を使う (OWASP)"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Access Tokens",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/session/#access-tokens",
+     "note": "Local Storage を避ける"
+    },
+    {
+     "title": "OWASP Session Management Cheat Sheet: The LocalStorage API",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#the-localstorage-api",
+     "note": "保存してはならない理由"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "localStorage にトークンを置くのが避けられる主な理由は？",
+     "a": "同じオリジンのスクリプトから自由に読める。",
+     "choices": [
+      "XSS で JavaScript から読み取られる",
+      "容量が小さすぎる",
+      "有効期限を設定できない",
+      "サーバーに送られてしまう"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "storage-2",
+   "chapter": "storage",
+   "status": "draft",
+   "text": "RFC 10017 (ブラウザベースのアプリ向けの OAuth 2.0、BCP 212) は、ブラウザで JavaScript から扱う方式を比べ、BFF (Backend For Frontend) を最も強い選択肢とする。BFF がトークンを持つ機密クライアントになり、ブラウザには Cookie だけを渡す。",
+   "thread": [
+    "BFF の Cookie は Secure と HttpOnly が MUST、SameSite=Strict が SHOULD、Domain は付けず、`__Host-Http-` 接頭辞を SHOULD とする",
+    "トークンをブラウザに置かないため、XSS でトークンが漏れる経路が消える",
+    "OAuth のトークンの扱いは 07 で扱う。ここでは自前セッションの置き場所の考え方として押さえる"
+   ],
+   "sources": [
+    {
+     "title": "RFC 10017 6.1 Backend For Frontend",
+     "url": "https://www.rfc-editor.org/rfc/rfc10017",
+     "note": "BFF の位置づけ"
+    },
+    {
+     "title": "RFC 10017 6.1.3.2 Cookie Security",
+     "url": "https://www.rfc-editor.org/rfc/rfc10017",
+     "note": "Cookie の属性"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 10017 で BFF の Cookie に必須 (MUST) とされている属性は？",
+     "a": "SameSite=Strict と `__Host-Http-` 接頭辞は SHOULD。",
+     "choices": [
+      "Secure と HttpOnly",
+      "SameSite=None",
+      "Domain の指定",
+      "Max-Age の無期限化"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "storage-3",
+   "chapter": "storage",
+   "status": "draft",
+   "text": "RFC 10017 は、Cookie を JavaScript のストレージとして使うのは NOT RECOMMENDED とし、Service Worker や Web Worker、メモリ上への保持、永続ストレージも検討している。どの方法でも、XSS の攻撃者に完全には対抗できないと述べる。",
+   "thread": [
+    "分離したストレージでも、攻撃者が新しい認可フローを起動してトークンを取得できる",
+    "攻撃の段階は、盗んだトークンの利用から、ブラウザ内でのトークン要求まで広がる (5.1)",
+    "結論は、XSS を防ぐこと、トークンの価値を下げること (短命、スコープ限定)、BFF の採用を組み合わせる"
+   ],
+   "sources": [
+    {
+     "title": "RFC 10017 5.1 Attacks on Browser-Based Apps",
+     "url": "https://www.rfc-editor.org/rfc/rfc10017",
+     "note": "攻撃シナリオ"
+    },
+    {
+     "title": "RFC 10017 8 Token Storage in the Browser",
+     "url": "https://www.rfc-editor.org/rfc/rfc10017",
+     "note": "保管方法の比較"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "RFC 10017 の見解として正しいものは？",
+     "a": "保管場所の工夫は被害を減らすが、XSS の根本対策にはならない。",
+     "choices": [
+      "隔離したストレージでも新しいフローによるトークン取得は防げない",
+      "Web Worker に置けば XSS は無害になる",
+      "メモリ上なら完全に安全",
+      "localStorage が最も安全"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-1",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "ログアウトの本体はサーバー側のセッション無効化。Cookie を消すだけでは、盗まれた ID がそのまま使える。ASVS 7.4.1 は、終了後にそのセッションのトークンでの操作を拒否するよう求める。",
+   "thread": [
+    "OWASP は、同じ論理セッションに属するすべての ID を、ログアウト時にまとめて失効させるよう求める",
+    "ログアウトの導線は分かりやすく置く (7.4.4)",
+    "ブラウザを閉じたときのログアウトは確実ではないため、期限で補う"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Session Management Cheat Sheet: Logout Button",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#logout-button",
+     "note": "ログアウトの要件"
+    },
+    {
+     "title": "OWASP ASVS 5.0 V7.4",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md",
+     "note": "7.4.1 と 7.4.4"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ログアウト処理として最低限必要なのは？",
+     "a": "サーバーが ID を受け付け続けると、盗まれた ID は使える。",
+     "choices": [
+      "サーバー側でセッションを無効にする",
+      "クライアントの Cookie だけを削除する",
+      "画面をトップに戻す",
+      "有効期限が来るのを待つ"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-2",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "クライアント側の片付けも併用する。OWASP は Clear-Site-Data ヘッダーと Cache-Control: no-store を勧める。ログアウト後に戻るボタンで機密画面が見えるのを防ぐ。",
+   "thread": [
+    "Clear-Site-Data は Cookie、ストレージ、キャッシュの削除をブラウザに指示する",
+    "あくまで補助で、有効性の根拠はサーバー側の無効化",
+    "認証が必要なページは no-store でキャッシュさせない"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Session Management Cheat Sheet: Web Content Caching and Clear-Site-Data",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html#web-content-caching-and-clear-site-data",
+     "note": "クライアント側の消去"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "Clear-Site-Data の位置づけは？",
+     "a": "ブラウザへの指示でしかなく、盗まれた ID の無効化はできない。",
+     "choices": [
+      "クライアント側を片付ける補助で、サーバー側の無効化が前提",
+      "サーバー側の無効化の代わり",
+      "セッション ID を再生成する",
+      "攻撃者の Cookie を消す"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-3",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "アカウントが無効になったときは、そのユーザーのセッションをすべて終了する (ASVS 7.4.2)。パスワードなど認証情報を変えたときは、他のセッションを終了する選択肢を示す (7.4.3)。",
+   "thread": [
+    "7.5.2: 利用者が自分のセッションの一覧を見て、終了できるようにする",
+    "7.4.5: 管理者が個別のセッションやユーザー全体のセッションを終了できる",
+    "「全端末からログアウト」は、ユーザーごとの not-before 時刻で実装できる (JWT の場合)"
+   ],
+   "sources": [
+    {
+     "title": "OWASP ASVS 5.0 V7.4",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md",
+     "note": "7.4.2 から 7.4.5"
+    },
+    {
+     "title": "OWASP ASVS 5.0 V7.5",
+     "url": "https://github.com/OWASP/ASVS/blob/master/5.0/en/0x16-V7-Session-Management.md",
+     "note": "7.5.2"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "パスワード変更後に ASVS 7.4.3 が求めるのは？",
+     "a": "盗まれたセッションが残らないようにする。",
+     "choices": [
+      "他のセッションを終了する選択肢を示す",
+      "全セッションを必ず残す",
+      "古いパスワードを保存する",
+      "ログイン画面を非表示にする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "logout-4",
+   "chapter": "logout",
+   "status": "draft",
+   "text": "セッションを終了しても、発行済みのアクセストークンは残りうる。NIST は、アクセストークンが存在しても本人がそこにいる証拠にはならず、セッションより長く生きうると注意する。",
+   "thread": [
+    "自前のセッションと API 用トークンを分けているなら、トークンの寿命を短くし、セッション終了で失効させる設計にする",
+    "OAuth のトークン失効は 07 で扱う"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-63B-4 Access Tokens",
+     "url": "https://pages.nist.gov/800-63-4/sp800-63b/session/#access-tokens",
+     "note": "アクセストークンとセッションの関係"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "アクセストークンについて NIST が注意していることは？",
+     "a": "トークンがあるだけでは、本人の存在は示せない。",
+     "choices": [
+      "セッションより長く生きうる",
+      "セッション終了と同時に必ず無効になる",
+      "本人がそこにいる証明になる",
+      "暗号化されている"
+     ]
+    }
+   ]
+  }
+ ]
+}

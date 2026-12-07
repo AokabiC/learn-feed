@@ -1,0 +1,794 @@
+{
+ "id": "iam-operations",
+ "title": "ID のライフサイクルとガバナンス",
+ "icon": "🔄",
+ "color": "#8b98a5",
+ "description": "入社から退職までのアカウント管理、アクセスレビュー、特権、非人間 ID、シークレットを運用の視点で学ぶ。",
+ "level": 4,
+ "chapters": [
+  {
+   "id": "lifecycle",
+   "title": "1. 入社・異動・退職とプロビジョニング",
+   "explain": {
+    "q": "従業員 ID のライフサイクル管理で、何を起点にアカウントを増減させ、SCIM で何を自動化するかを説明すると？",
+    "points": [
+     "従業員向けは人事の事象 (入社・異動・退職) を起点に事前にアカウントを用意する",
+     "異動で古い権限が残ると、職務分掌に反する組み合わせができる",
+     "SCIM は ID 情報のプロビジョニングを HTTP で行うプロトコルで、id はサービス側、externalId はクライアント側が決める",
+     "退職時は削除か active=false による無効化で、連携先にも反映する"
+    ]
+   }
+  },
+  {
+   "id": "governance",
+   "title": "2. アクセスレビューと職務分掌",
+   "explain": {
+    "q": "アクセスレビューと職務分掌が何を防ぎ、どう設計すると形骸化しにくいかを説明すると？",
+    "points": [
+     "アクセスレビューは、利用者がまだ権限を必要としているかを定期的に確かめ、最小権限を保つ",
+     "件数が多いと内容を見ずに承認する rubber-stamping が起きる",
+     "高リスクの権限を重点的に、頻度を上げて見る。異動などの事象でも実施する",
+     "職務分掌は、一人が不正を完結できないよう権限を分ける"
+    ]
+   }
+  },
+  {
+   "id": "privileged",
+   "title": "3. 特権アクセス管理",
+   "explain": {
+    "q": "特権アクセス管理 (PAM) の主な仕組みと、運用上の落とし穴を説明すると？",
+    "points": [
+     "特権は影響が大きいので、常時付与せず必要な間だけ与える (JIT)",
+     "パスワードをボールトに保管し、使用ごとにローテーションする",
+     "セッションを記録し、特権の使用を人に紐づける",
+     "緊急用アカウント (break-glass) は、監視とテストを前提に例外として持つ",
+     "統制が重すぎると、回避策が使われる"
+    ]
+   }
+  },
+  {
+   "id": "non-human",
+   "title": "4. 非人間 ID とワークロード ID",
+   "explain": {
+    "q": "非人間 ID (サービスアカウントやワークロード) の管理が人の ID と違う点と、長期シークレットを減らす仕組みを説明すると？",
+    "points": [
+     "非人間 ID は人事でなくシステムの事象で作られ、所有者が不明になりやすい",
+     "長期の秘密 (API キーなど) は持続するリスクなので、短期の資格情報へ置き換える",
+     "SPIFFE はワークロードに SPIFFE ID と、それを運ぶ SVID を与える",
+     "CI の OIDC 連携では、クラウドの信頼条件で sub などを必ず絞る"
+    ]
+   }
+  },
+  {
+   "id": "secrets",
+   "title": "5. シークレットの管理とローテーション",
+   "explain": {
+    "q": "シークレット管理で、集中管理、短期化、ローテーション、漏洩時の対応をどう設計するか説明すると？",
+    "points": [
+     "シークレットを集中管理して散在を減らし、ポリシーと監査を一律に適用する",
+     "動的で短期の資格情報にして、盗まれたときの影響を小さくする",
+     "ローテーションは自動化し、漏洩の疑いがあれば直ちに実行する",
+     "漏洩したら失効、ローテーション、削除の順で対処する"
+    ]
+   }
+  }
+ ],
+ "posts": [
+  {
+   "id": "lifecycle-1",
+   "chapter": "lifecycle",
+   "status": "draft",
+   "text": "従業員向けの IAM では、アカウントは人事の事象 (入社・異動・退職。Joiner / Mover / Leaver、JML) を起点に、利用者が現れる前に用意するのが基本です。\n\n顧客向けの CIAM は逆で、本人が登録した時点でアカウントを作ります。起点の違いが、その後の設計の違いになります。",
+   "thread": [
+    "IDPro は、従業員向けは人事の契機であらかじめアカウントを用意するのが典型で、CIAM は登録時の JIT 作成が多いと説明している",
+    "人事システムが正の情報源になれるのは、従業員の所属や在職は組織が決める事実だから。CIAM では本人が情報の正の源になる",
+    "入社の自動化が進んでも、退職と異動の反映が漏れると権限が残り続ける。ライフサイクル管理の価値は、増やすことより減らすことにある"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Introduction to Customer Identity and Access Management",
+     "url": "https://bok.idpro.org/article/id/98/",
+     "note": "従業員 IAM は人事の契機で事前作成、CIAM は登録時の JIT 作成という対比"
+    },
+    {
+     "title": "IDPro BoK: Techniques To Approach Least Privilege",
+     "url": "https://bok.idpro.org/article/id/88/",
+     "note": "異動時の権限残りのリスク"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "従業員向け IAM のアカウント作成の起点として、典型的なのはどれか。",
+     "a": "従業員向けは人事の事象を契機に事前にアカウントを用意するのが典型。本人のサインアップを起点にするのは CIAM の考え方で、従業員の在職は本人でなく組織が決める事実である。",
+     "choices": [
+      "人事システムの入社などの事象",
+      "本人がサイトで行うサインアップ操作",
+      "最初にログインに成功した時点",
+      "上長が毎回メールで出す依頼"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lifecycle-2",
+   "chapter": "lifecycle",
+   "status": "draft",
+   "text": "異動 (Mover) で一番危険なのは、新しい権限を足すだけで古い権限を外し忘れることです。\n\n移行期間の権限が残ると、前の職務と今の職務を組み合わせた、本来持たせない権限の組み合わせ (toxic combination) ができます。",
+   "thread": [
+    "IDPro は、異動時に古い権限が残ると職務分掌 (separation of duties) に反するリスクがあると述べている",
+    "例えば経理で請求を承認していた人が購買に異動し、承認権限が残ったまま発注もできる状態になる",
+    "対策は、異動を人事の事象として受け取り、旧権限の失効と新権限の付与をセットで処理すること。異動時にアクセスレビューを走らせる運用も有効 (次章)"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Techniques To Approach Least Privilege",
+     "url": "https://bok.idpro.org/article/id/88/",
+     "note": "異動時の権限残りが職務分掌違反の組み合わせを作るという記述"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "異動した従業員に古い権限が残っていると、特にどんな問題が起きやすいか。",
+     "a": "古い権限が残ると、前職と現職の組み合わせで職務分掌に反する権限になりうる。権限は自動では消えないので、異動を契機に外す処理が必要になる。",
+     "choices": [
+      "前職と現職の権限が合わさり職務分掌に反する状態になる",
+      "古い権限のせいで新しい権限が付与できなくなる",
+      "古い権限は異動と同時に必ず自動失効する",
+      "パスワードの強度が自動的に下がる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lifecycle-3",
+   "chapter": "lifecycle",
+   "status": "draft",
+   "text": "**SCIM** (System for Cross-domain Identity Management) は、ID 情報のプロビジョニングと管理を行う HTTP ベースのプロトコルです。\n\nIdP (ID の正の情報源側) から各 SaaS へ、ユーザーとグループの作成・更新・削除を同じ API の形で送れるようにするのが狙いです。",
+   "thread": [
+    "データモデルは RFC 7643、プロトコルは RFC 7644。Users と Groups が中心のリソース",
+    "`id` は SCIM サービス側が割り当て、クライアントは指定できない (MUST NOT)。`externalId` はクライアント (プロビジョニングする側) が発行する識別子",
+    "そのため連携元は、自分の ID を `externalId` に入れ、相手が返した `id` を覚えておく形で対応づける",
+    "`userName` はサービスプロバイダー全体で一意で、大文字小文字を区別しない",
+    "企業向けの属性 (部署、コストセンターなど) は EnterpriseUser 拡張で表す"
+   ],
+   "sources": [
+    {
+     "title": "RFC 7644 Section 1",
+     "url": "https://www.rfc-editor.org/rfc/rfc7644#section-1",
+     "note": "SCIM が ID データのプロビジョニングと管理のための HTTP ベースのプロトコルであること"
+    },
+    {
+     "title": "RFC 7643 Section 3.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc7643#section-3.1",
+     "note": "id はサービス側が割り当て、externalId はクライアントが発行"
+    },
+    {
+     "title": "RFC 7643 Section 4.3",
+     "url": "https://www.rfc-editor.org/rfc/rfc7643#section-4.3",
+     "note": "EnterpriseUser 拡張"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SCIM の `id` と `externalId` の割り当て元の組み合わせとして正しいのは。",
+     "a": "id はサービスプロバイダーが割り当て、クライアントは指定できない。externalId はプロビジョニングするクライアントが発行する識別子で、両者の対応づけに使う。",
+     "choices": [
+      "id はサービス側、externalId はプロビジョニング側",
+      "id はクライアント、externalId はサービス側",
+      "どちらもサービス側が割り当てる",
+      "どちらもクライアントが任意に割り当てる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lifecycle-4",
+   "chapter": "lifecycle",
+   "status": "draft",
+   "text": "退職 (Leaver) の SCIM 連携では、「削除」と「無効化」を使い分けます。\n\nDELETE を受けたサービスは実際には消さなくてもよいが、以後は 404 を返さなければなりません。無効化は `active` 属性で表します。",
+   "thread": [
+    "RFC 7644 は、DELETE 後にリソースを永久削除しなくてもよい (MAY) が、以後の操作には 404 を返す (MUST) と定めている",
+    "`active` はユーザーの管理上の状態で、意味の最終的な定義はサービス側。典型的には true がログイン可、false が停止",
+    "部分更新は PATCH で行う。`replace` は対象がなければ add として扱われ、1 つの PATCH はいくつ操作があってもアトミックに扱われる",
+    "実務では、退職直後はまず無効化して監査や引き継ぎに備え、一定期間後に削除する運用が選べる。これは仕様が指定するものではなく運用の判断"
+   ],
+   "sources": [
+    {
+     "title": "RFC 7644 Section 3.6",
+     "url": "https://www.rfc-editor.org/rfc/rfc7644#section-3.6",
+     "note": "DELETE の挙動と 404"
+    },
+    {
+     "title": "RFC 7644 Section 3.5.2",
+     "url": "https://www.rfc-editor.org/rfc/rfc7644#section-3.5.2",
+     "note": "PATCH の add / remove / replace とアトミック性"
+    },
+    {
+     "title": "RFC 7643 Section 4.1.1",
+     "url": "https://www.rfc-editor.org/rfc/rfc7643#section-4.1.1",
+     "note": "active の意味"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SCIM サービスが DELETE を受けたリソースについて、仕様上正しいのは。",
+     "a": "サービスは永久削除しないことを選べるが、以後の操作には 404 を返す必要がある。無効化したいときは DELETE でなく active を使う。",
+     "choices": [
+      "永久削除しなくてもよいが、以後は 404 を返す",
+      "必ず物理削除しなければならない",
+      "active を false にして 200 で応答し続ける",
+      "削除後も GET には従来どおり内容を返す"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "governance-1",
+   "chapter": "governance",
+   "status": "draft",
+   "text": "アクセスレビュー (access recertification) は、利用者の権限が今も必要かを定期的に確かめる作業です。\n\n権限は付与されるほうが多く、外されることは少ないので、放置すると権限が積み上がります。レビューはそれを減らす手段です。",
+   "thread": [
+    "IDPro は、利用者の権限を定期的に見直す工程と説明し、目的は最小権限の維持、リスク低減、規制対応としている",
+    "流れは、開始、確認と判断、是正、監査と報告、改善の循環",
+    "「権限を付けたときの審査」と「付けた後の見直し」は別の統制。前者だけでは時間の経過で増える権限を拾えない"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Optimizing Access Recertifications",
+     "url": "https://bok.idpro.org/article/id/119/",
+     "note": "アクセスレビューの定義、目的、循環"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "アクセスレビューの主な目的として、IDPro の説明に近いのは。",
+     "a": "目的は権限が今も必要かを定期的に確かめ、最小権限を保つこと。付与時の審査とは別の、付与後の見直しの統制である。",
+     "choices": [
+      "権限が今も必要かを確かめ、最小権限を保つ",
+      "付与時の申請の審査を省略できるようにする",
+      "パスワードの強度を上げる",
+      "ログインの回数を減らす"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "governance-2",
+   "chapter": "governance",
+   "status": "draft",
+   "text": "レビューが形だけになる典型は、**rubber-stamping** (中身を確認せず承認すること) です。\n\n件数が多くて疲れ、判断材料 (利用履歴や同僚との比較) もないと、レビュアーはとりあえず承認してしまいます。",
+   "thread": [
+    "IDPro は、件数の多さによるレビュアーの疲労と、判断の文脈の不足を原因に挙げている",
+    "対策の一つは、全件を均等に見ず、管理者権限や財務系などの高リスクな権限に絞って頻度を上げること。高リスクは四半期ごと、中リスクは半期、低リスクは年次が例として示されている",
+    "判断材料を添える (最終利用日、同じ部署の人の持つ権限) と、承認する根拠が持てる",
+    "利用していない権限が不要とは限らない。年に一度しか使わない権限もある。IDPro は固定の期間で機械的に切るのを戒めている"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Optimizing Access Recertifications",
+     "url": "https://bok.idpro.org/article/id/119/",
+     "note": "rubber-stamping の原因とリスクベースの頻度"
+    },
+    {
+     "title": "IDPro BoK: Techniques To Approach Least Privilege",
+     "url": "https://bok.idpro.org/article/id/88/",
+     "note": "未使用は不要とは限らないという注意"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "rubber-stamping を減らす方法として、出典の趣旨に合うのは。",
+     "a": "高リスクに絞って判断材料を添えると、承認の根拠が持てる。未使用でも必要な権限 (年次の手続きなど) があるので、期間だけで不要とは決められない。",
+     "choices": [
+      "高リスクな権限に絞り、判断材料を添える",
+      "全権限を同じ頻度で一括承認にする",
+      "利用履歴を見せず先入観を避ける",
+      "一年間使っていない権限は自動で不要とみなす"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "governance-3",
+   "chapter": "governance",
+   "status": "draft",
+   "text": "レビューは定期だけでなく、**事象を契機に**も行います。異動、退職、合併、セキュリティインシデントの後は、権限が実態と合わなくなりやすいからです。",
+   "thread": [
+    "IDPro は、役割変更、退職、合併、インシデントの際に再認定すべきだと述べ、人事と IT の連携で検知できるとしている",
+    "レビュアーは、マネージャー、権限の所有者、システムの所有者などから選ぶ。マネージャーは部下の職務を知っているので、多くの統制要件に向く",
+    "権限が複雑で機微なものは、その権限の所有者のほうが判断しやすい"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Optimizing Access Recertifications",
+     "url": "https://bok.idpro.org/article/id/119/",
+     "note": "事象契機の再認定とレビュアー選定"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "定期レビューに加えて、事象を契機にレビューする理由は。",
+     "a": "役割変更や退職の直後は権限が実態からずれやすく、次の定期レビューまで待つとその間リスクが残る。",
+     "choices": [
+      "異動や退職の後は権限が実態と合わなくなりやすい",
+      "定期レビューは法的に禁止されているから",
+      "事象のたびに全員の権限を削除するため",
+      "事象ではレビュアーが不要になるため"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "governance-4",
+   "chapter": "governance",
+   "status": "draft",
+   "text": "**職務分掌** (separation of duties) は、一つの役割や一人の人が不正や誤りを完結できないよう、業務を分けることです。",
+   "thread": [
+    "NIST SP 800-53 の AC-5 は、特権の悪用の可能性に対処し、共謀なしの不正の危険を減らすためのものと説明している",
+    "具体例として、業務や支援機能を別の個人・役割に分けることや、アクセス制御を管理する担当者が監査機能を管理しないことが挙げられている",
+    "違反はシステムやアプリをまたいで起きうるので、一つのシステムの中だけで見ず、全体で方針を作る",
+    "設定・破棄の権限と日常運用の権限を分ける考え方もある。運用者がポリシーを変更できると、自分に権限を付与できてしまう"
+   ],
+   "sources": [
+    {
+     "title": "NIST SP 800-53 Rev. 5 AC-5 Separation of Duties",
+     "url": "https://raw.githubusercontent.com/usnistgov/oscal-content/main/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+     "note": "職務分掌の目的と例"
+    },
+    {
+     "title": "IDPro BoK: Techniques To Approach Least Privilege",
+     "url": "https://bok.idpro.org/article/id/88/",
+     "note": "設定権限と運用権限の分離"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "アクセス制御を管理する担当者について、職務分掌の例として挙げられているのは。",
+     "a": "職務分掌は、アクセス制御の管理者が監査機能まで管理しないように分け、一人で不正を完結できないようにする。",
+     "choices": [
+      "同じ担当者が監査機能も管理しない",
+      "監査ログの閲覧だけを禁じ変更は許す",
+      "全員が同じ権限を持つよう統一する",
+      "管理者は一人に限る"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "privileged-1",
+   "chapter": "privileged",
+   "status": "draft",
+   "text": "**特権アクセス**は、重要なシステムや機微なデータ、設定に影響できる、リスクの高い権限を持つアカウントによるアクセスです。\n\n特権は攻撃者が最も欲しがるので、通常の権限とは別の統制 (PAM) で守ります。",
+   "thread": [
+    "IDPro は、過大な権限、資格情報の共有による責任追跡の欠如、資格情報の窃取と内部不正を主なリスクに挙げている",
+    "PAM 自体が止まると、資格情報を保管しているので復旧にも支障が出る。PAM は可用性も設計対象",
+    "推奨には、最小権限、特権の使用を個人に紐づける (個人アカウントでログインし昇格する)、アカウントごとに責任者を置く、SIEM や SOC と連携して監視する、がある"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Introduction to Privileged Access Management (v2)",
+     "url": "https://bok.idpro.org/article/id/101/",
+     "note": "定義、リスク、推奨"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "共有の管理者アカウントを使い続けると、どんな問題が生じるか。",
+     "a": "資格情報の共有は責任の所在を曖昧にし、誰がいつ何をしたかを追えなくなる。特権の使用は個人に紐づけるのが推奨される。",
+     "choices": [
+      "誰が操作したかを追跡できなくなる",
+      "パスワードが自動で短くなる",
+      "最小権限が自動的に満たされる",
+      "監査ログが不要になる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "privileged-2",
+   "chapter": "privileged",
+   "status": "draft",
+   "text": "**JIT (Just-In-Time) アクセス**は、必要なときだけ、期限付きで特権を与え、時間が来たら自動で取り上げる方式です。\n\n常時付与された特権 (standing privilege) を持たなければ、アカウントが乗っ取られても使える時間が限られます。",
+   "thread": [
+    "IDPro は、JIT は期限付きの特権で、期限が来ると自動で失効し、永続的な特権の悪用を防ぐと説明している。MFA、承認フロー、チケット検証と組み合わせる",
+    "代償は手間。頻繁に権限を取得させると、利用者が統制を回避する方法を探す。取得時の追加認証は勧められている",
+    "使われる特権ほど JIT の効果は大きいが、頻度が高すぎる権限は日常権限に分けるなど、設計で摩擦を調整する"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Techniques To Approach Least Privilege",
+     "url": "https://bok.idpro.org/article/id/88/",
+     "note": "JIT の定義とトレードオフ"
+    },
+    {
+     "title": "IDPro BoK: Introduction to Privileged Access Management (v2)",
+     "url": "https://bok.idpro.org/article/id/101/",
+     "note": "JIT エスカレーションと承認・チケット検証"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "JIT アクセスが特権の常時付与より安全とされる主な理由は。",
+     "a": "期限が来れば自動で取り上げられるため、乗っ取られても使える時間が短い。手間が増える点には注意が必要で、重すぎると回避策が使われる。",
+     "choices": [
+      "特権が使える時間が限られ、侵害時の影響が小さい",
+      "特権の承認が一切不要になるから",
+      "特権の利用ログが残らなくなるから",
+      "権限が永続的に維持されるから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "privileged-3",
+   "chapter": "privileged",
+   "status": "draft",
+   "text": "特権のパスワードは**ボールト**に入れ、使うたびにローテーションします。取り出した値を別の機会に使い回せなくするためです。\n\nセッションの記録で、使った中身も追えるようにします。",
+   "thread": [
+    "IDPro の PAM の構成要素は、シークレット管理 (パスワードボールト)、特権の昇格管理 (JIT)、セッション制御",
+    "セッション制御には、動画としての記録のほか、キー入力の記録やコマンドの拒否リストがある",
+    "責任者の割り当てと変更管理を、人間以外のアカウントにも適用する"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Introduction to Privileged Access Management (v2)",
+     "url": "https://bok.idpro.org/article/id/101/",
+     "note": "PAM の構成要素"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "特権パスワードを使用ごとにローテーションする目的は。",
+     "a": "使うたびに変えれば、一度見えたパスワードが後で通用しない。セッション記録は別の目的 (何をしたかの追跡) で、代わりにはならない。",
+     "choices": [
+      "取り出したパスワードの使い回しを防ぐ",
+      "パスワードを覚えやすくする",
+      "利用者を増やしやすくする",
+      "セッション記録を不要にする"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "privileged-4",
+   "chapter": "privileged",
+   "status": "draft",
+   "text": "**緊急用アカウント (break-glass)** は、通常の仕組みが使えない非常時に特権へ到達するための例外です。\n\n便利な裏口になるので、保管、監視、テストの三つを前提に置きます。",
+   "thread": [
+    "IDPro は、緊急時にパスワードボールトへ入るための手順としており、こうしたアカウントは忘れられやすいので監視とテストと安全な保管が必要と述べている",
+    "NIST SP 800-53 の AC-2 は、緊急用アカウントは危機に応じて速やかに有効化するために通常の承認手続きを迂回しうる、短期間の使用を想定したもの、と説明している"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Introduction to Privileged Access Management (v2)",
+     "url": "https://bok.idpro.org/article/id/101/",
+     "note": "break-the-glass の手順と注意"
+    },
+    {
+     "title": "NIST SP 800-53 Rev. 5 AC-2 Account Management",
+     "url": "https://raw.githubusercontent.com/usnistgov/oscal-content/main/nist.gov/SP800-53/rev5/json/NIST_SP-800-53_rev5_catalog.json",
+     "note": "緊急用・一時アカウントの性質"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "緊急用アカウントについて適切な運用は。",
+     "a": "緊急用アカウントは通常の承認を迂回しうる例外なので、忘れられないよう監視とテストをし、短期の使用に限る。日常利用に使うと例外が常態化する。",
+     "choices": [
+      "保管、監視、テストを行い、短期の使用に限る",
+      "一度作ったら誰も触らず放置する",
+      "通常のアカウントと同じ承認を必ず経る",
+      "日常の運用担当者に共有して使わせる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "non-human-1",
+   "chapter": "non-human",
+   "status": "draft",
+   "text": "**非人間 ID (NHI)** は、人ではなく、ワークロードやサービス、エージェント、デバイスなどの主体のことです。\n\n数は人より多くなりがちで、作る人が責任を持つ (所有者が必要) という前提を置かないと、誰のものか分からない ID が残ります。",
+   "thread": [
+    "IDPro は NHI を、システムと対話する人以外のデジタルな主体として定義している。基盤、サービス・連携アカウント、ワークロード、AI エージェント、IoT の五つの類型を挙げる",
+    "NHI は人事ではなくシステムの事象で作られるため、入社・異動・退職のモデルは当てはまらない。作成、利用、無効化、そして実態とのずれ (ドリフト) の流れで管理する",
+    "「ID を作れる者が、そのリスクを持つ」という原則で、所有者のメタデータがない ID は作れないようにする方法が挙げられている",
+    "長期のサービスアカウントは、知らないうちに権限が積み上がる"
+   ],
+   "sources": [
+    {
+     "title": "IDPro BoK: Non-Human Identity Management",
+     "url": "https://bok.idpro.org/article/id/133/",
+     "note": "定義、類型、所有、ライフサイクル"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "非人間 ID に人向けの JML モデルが当てはまりにくいのはなぜか。",
+     "a": "作成の契機が人事でなくシステムなので、退職のような自然な失効点がなく、所有者不明の ID が残りやすい。短命のものもあるが、長期のサービスアカウントも多い。",
+     "choices": [
+      "人事でなくシステムの事象で作られ、所有者が不明になりやすい",
+      "非人間 ID は権限を持てないから",
+      "非人間 ID は監査の対象外だから",
+      "非人間 ID は必ず短命だから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "non-human-2",
+   "chapter": "non-human",
+   "status": "draft",
+   "text": "**SPIFFE** は、ワークロードに名前 (SPIFFE ID) と、その名前を証明する文書 (SVID) を与える仕様です。ネットワークの場所でなく、ワークロード自体を識別して認証するための土台になります。",
+   "thread": [
+    "SPIFFE ID は URI で、`spiffe://trust-domain-name/path` の形。trust domain はそのシステムの信頼の根に対応し、中央機関による割り当てはない",
+    "スキームは `spiffe` で、query や fragment は付けられない。スキームと trust domain は大文字小文字を区別せず、パスは区別する",
+    "SVID は SPIFFE ID を運ぶ文書で、仕様は X.509 証明書、JWT、WIT の三つの形式を挙げている",
+    "ワークロードは Workload API で自分の SVID を受け取る。この API は通常ローカルに公開される (例: Unix ドメインソケット)"
+   ],
+   "sources": [
+    {
+     "title": "SPIFFE (標準の概要)",
+     "url": "https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE.md#3-the-spiffe-verifiable-identity-document",
+     "note": "SPIFFE ID と SVID の定義、対応形式、Workload API"
+    },
+    {
+     "title": "SPIFFE ID",
+     "url": "https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE-ID.md#2-spiffe-identity",
+     "note": "ID の形式と trust domain"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "SPIFFE の SVID とは何か。",
+     "a": "SVID は SPIFFE ID を運ぶ文書で、X.509 証明書や JWT などの形式がある。trust domain の名前に中央の登録機関はなく、IP アドレスとも無関係である。",
+     "choices": [
+      "SPIFFE ID を運ぶ検証可能な文書",
+      "ワークロードのパスワード",
+      "trust domain を管理する中央の登録機関",
+      "ネットワークの IP アドレスの別名"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "non-human-3",
+   "chapter": "non-human",
+   "status": "draft",
+   "text": "X.509 形式の SVID (X.509-SVID) では、SPIFFE ID は証明書の Subject Alternative Name の URI として入り、**ちょうど一つ**でなければなりません。\n\n複数入ると、どの名前で相手を認可するかが曖昧になるためです。",
+   "thread": [
+    "仕様は、URI SAN をちょうど一つ持つことを MUST とし、複数ある SVID は検証側が拒否しなければならない (MUST) としている",
+    "葉の証明書の SPIFFE ID には、ルート以外のパスが必要",
+    "DNS SAN など他の種類の SAN は併用できる",
+    "X.509-SVID は TLS による認証に使える。サービス同士が相互に証明書を提示する形 (mTLS) で、ワークロード間の通信を認証できる"
+   ],
+   "sources": [
+    {
+     "title": "X509-SVID",
+     "url": "https://github.com/spiffe/spiffe/blob/main/standards/X509-SVID.md",
+     "note": "URI SAN の扱い、検証時の拒否、TLS での利用"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "X.509-SVID の URI SAN について正しいのは。",
+     "a": "URI SAN はちょうど一つで、複数ある SVID は拒否される。名前が複数あると認可の主体が曖昧になるためである。",
+     "choices": [
+      "ちょうど一つで、複数あれば検証側は拒否する",
+      "複数入れて複数の名前で認可できる",
+      "URI SAN でなく Subject の CN に入れる",
+      "入れても入れなくてもよい"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "non-human-4",
+   "chapter": "non-human",
+   "status": "draft",
+   "text": "GitHub Actions は **OIDC** で、ワークフローが長期のクラウド資格情報を持たずに済むようにしています。\n\nジョブごとに GitHub が ID トークンを発行し、クラウド側がその内容を確認して、短期のアクセストークンを返します。",
+   "thread": [
+    "目的は、クラウドの資格情報を長期の GitHub シークレットとして複製しなくてよくすること。得られるアクセストークンは短期で、ジョブの間だけ有効",
+    "ID トークンを要求するには、ワークフローに `id-token: write` 権限が必要",
+    "トークンには `iss` (`https://token.actions.githubusercontent.com`)、`sub`、`aud`、`repository`、`ref`、`environment`、`job_workflow_ref` などのクレームが入る",
+    "クラウド側のロールの信頼設定で、これらのクレームを事前に決めた条件と照合する"
+   ],
+   "sources": [
+    {
+     "title": "GitHub Docs: About security hardening with OpenID Connect",
+     "url": "https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/about-security-hardening-with-openid-connect",
+     "note": "OIDC の目的、トークンのクレーム"
+    },
+    {
+     "title": "GitHub Docs: OpenID Connect reference",
+     "url": "https://docs.github.com/en/actions/reference/security/oidc",
+     "note": "id-token: write 権限"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "GitHub Actions の OIDC 連携で、ワークフローが ID トークンを要求するのに必要なのは。",
+     "a": "ID トークンの要求には `id-token: write` が必要。この方式の狙いは、長期のクラウド資格情報を GitHub に置かないことである。",
+     "choices": [
+      "`id-token: write` 権限",
+      "クラウドの長期アクセスキーの登録",
+      "リポジトリの公開設定",
+      "外部の認可サーバーの運用"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "non-human-5",
+   "chapter": "non-human",
+   "status": "draft",
+   "text": "OIDC 連携の安全性は、クラウド側の**信頼条件**でほぼ決まります。条件が緩いと、無関係なリポジトリのワークフローがロールを引き受けられてしまいます。",
+   "thread": [
+    "GitHub は、クラウドがトークンを発行する条件を少なくとも一つは定義しなければならない (must) と述べ、条件がなければ信頼できないリポジトリがクラウドリソース向けのトークンを要求できてしまうと注意している",
+    "`sub` は、リポジトリ、ブランチ、タグ、環境のどれかで絞れる。既定の形は `repo:ORG/REPO:ref:refs/heads/BRANCH` や `repo:ORG/REPO:environment:ENV`",
+    "`aud` と組み合わせて、組織の範囲にも絞る。`repository` や `repository_id` で細かく絞ることもできる",
+    "`sub` のカスタマイズをすると `sub` 全体の形が変わるので、クラウド側の条件を先に用意しないと、トークンが受け付けられなくなる"
+   ],
+   "sources": [
+    {
+     "title": "GitHub Docs: OpenID Connect reference",
+     "url": "https://docs.github.com/en/actions/reference/security/oidc",
+     "note": "sub の形式、信頼条件の必須性、カスタマイズ"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "クラウド側の OIDC 信頼設定に、条件を何も定義しないとどうなるか。",
+     "a": "条件がなければ、無関係なリポジトリでもトークンを要求できてしまう。少なくとも一つ、通常は sub などで絞った条件を定義する必要がある。",
+     "choices": [
+      "信頼できないリポジトリがトークンを要求できてしまう",
+      "GitHub が自動で安全な既定条件を補う",
+      "全てのトークンが拒否され安全になる",
+      "トークンの有効期間が長くなる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "secrets-1",
+   "chapter": "secrets",
+   "status": "draft",
+   "text": "シークレットは、集中管理して**散在 (secret sprawl)** を減らします。置き場所が多いほど、ローテーションも監査も取りこぼします。",
+   "thread": [
+    "OWASP は、集中管理でライフサイクル、アクセス、監査のポリシーを一律に適用できると述べている",
+    "CI/CD については、アプリの実行時のシークレットはパイプラインを通さず、デプロイされたサービスが実行時に自分で取得する方式を推奨している",
+    "環境変数での受け渡しは、他の方法が使えない場合を除き勧められていない",
+    "Docker の `ENV` や `ARG` に書くとイメージに残るので、使ってはいけない"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Secrets Management Cheat Sheet 2.2",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#22-centralize-and-standardize",
+     "note": "集中管理"
+    },
+    {
+     "title": "OWASP Secrets Management Cheat Sheet 3.2",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#32-where-should-a-secret-be",
+     "note": "CI/CD での置き場所"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "シークレットを集中管理する主な利点は。",
+     "a": "集中管理は散在を減らし、ライフサイクル・アクセス・監査のポリシーを一律に適用できる。盗難の影響を消すわけではなく、ローテーションの必要も残る。",
+     "choices": [
+      "ポリシーと監査を一律に適用でき、散在を減らせる",
+      "盗まれても影響が一切なくなる",
+      "ローテーションが不要になる",
+      "環境変数に必ず置けるようになる"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "secrets-2",
+   "chapter": "secrets",
+   "status": "draft",
+   "text": "長期の固定シークレットより、**動的で短い有効期限の資格情報**を使います。盗まれても、使える時間が短いからです。",
+   "thread": [
+    "OWASP は、動的シークレットは資格情報窃取の影響範囲 (blast radius) を大きく減らすとしている。短いリース期間を持たせ、明示的に失効させる",
+    "クライアントの再起動では失効しないので、期限と失効の仕組みが別に必要",
+    "CI では、ジョブに限定した一時的な資格情報を使う。ランナーを止めても発行済みの資格情報が自動で失効するわけではない",
+    "前の章の OIDC 連携と SPIFFE は、この考え方を実装する手段"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Secrets Management Cheat Sheet 2.4",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#24-automate-secrets-management",
+     "note": "動的シークレットと短いリース"
+    },
+    {
+     "title": "OWASP Secrets Management Cheat Sheet 3.5",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#35-rotation-vs-dynamic-creation",
+     "note": "一時的な資格情報"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "動的で短期のシークレットが、静的な長期のものより良い理由は。",
+     "a": "有効期間が短いため、窃取されても悪用できる時間が限られ、影響範囲が小さい。ログや失効の仕組みは引き続き必要である。",
+     "choices": [
+      "盗まれても使える期間が短く、影響範囲が小さい",
+      "暗号の強度が必ず高いから",
+      "利用ログが不要になるから",
+      "人が覚えやすいから"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "secrets-3",
+   "chapter": "secrets",
+   "status": "draft",
+   "text": "ローテーションは**自動化**し、頻度は暦の固定でなくリスクに応じて決めます。疑わしいときは直ちに実行できる状態にします。",
+   "thread": [
+    "OWASP は、自動ローテーションは漏洩した秘密が有用な時間を短くし、侵害の疑いがあれば直ちに起動すべきと述べている",
+    "頻度は「恣意的なカレンダー」でなく、リスクに基づいて決める",
+    "監査ログには、取得要求、ローテーション、失効、認証エラー、管理操作を残す"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Secrets Management Cheat Sheet 2.4",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#24-automate-secrets-management",
+     "note": "自動ローテーション"
+    },
+    {
+     "title": "OWASP Secrets Management Cheat Sheet 2.6",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#26-auditing",
+     "note": "監査ログ"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "ローテーションの頻度の決め方として、出典の趣旨に合うのは。",
+     "a": "恣意的なカレンダーでなくリスクに基づいて決め、侵害の疑いがあれば直ちに実行できるようにする。",
+     "choices": [
+      "リスクに基づいて決め、侵害の疑いで直ちに実行する",
+      "毎年同じ日に固定する",
+      "一度設定したら変えない",
+      "利用者から要望があった時だけ行う"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "secrets-4",
+   "chapter": "secrets",
+   "status": "draft",
+   "text": "シークレットが漏れたら、**失効、ローテーション、削除**の順で封じ込めます。まず悪用できなくするのが先です。",
+   "thread": [
+    "OWASP の対応手順は、漏洩した鍵は直ちに失効させるべきとしている",
+    "事前の検出も重要で、IDE や pre-commit フックなど開発の早い段階で検出し、複数の検出ツールを併用する (シフトレフト)",
+    "前提として、誰のシークレットかが分かっている必要がある。前章の所有者の管理が効く"
+   ],
+   "sources": [
+    {
+     "title": "OWASP Secrets Management Cheat Sheet 9.2",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#92-remediation",
+     "note": "失効、ローテーション、削除"
+    },
+    {
+     "title": "OWASP Secrets Management Cheat Sheet 8.1",
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html#81-general-detection-approaches",
+     "note": "シフトレフトの検出"
+    }
+   ],
+   "quiz": [
+    {
+     "q": "シークレットが公開リポジトリに漏れたとき、最初にすべきことは。",
+     "a": "漏洩した鍵は直ちに失効させるのが先で、削除は最後の段階。値が有効なままでは悪用が続くため、履歴から消すだけでは止まらない。",
+     "choices": [
+      "そのシークレットを失効させる",
+      "コミット履歴から消せば十分と判断する",
+      "悪用の報告があるまで待つ",
+      "同じシークレットを別の場所へ移す"
+     ]
+    }
+   ]
+  }
+ ]
+}

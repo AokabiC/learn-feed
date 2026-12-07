@@ -12,19 +12,20 @@ Q: アテステーションは何のために使い、どこまで信用でき�
 
 ## attestation-1
 
-status: draft
+status: reviewed
 
-アテステーションは、認証器が自分の種類を示す証明を登録時に添える仕組み。attestation の指定は none (既定)、indirect、direct、enterprise の 4 つ。
+アテステーションは、認証器の出自や性質を示す暗号学的証明を登録時に添える仕組みである。RP は attestation で none (既定)、indirect、direct、enterprise の 4 つを指定できる。認証器の種類はプライバシー情報になり得るため、既定は証明を求めない none である。
 
 ### スレッド
 
-- none はアテステーションを求めない。プライバシーに配慮した既定
-- direct は認証器の証明をそのまま受け取る
-- enterprise は組織の管理下の認証器を識別するためのもの
+- none はアテステーションを求めない。プライバシーに配慮した既定である
+- indirect はクライアントが証明を匿名化または置き換えてよい指定である
+- direct は認証器が生成した証明をそのまま受け取る指定である
+- enterprise は組織の管理下にある認証器を識別するための指定である
 
 ### 出典
 
-- [W3C WebAuthn L3 6.5 Attestation Types](https://www.w3.org/TR/webauthn-3/#sctn-attestation-types) — 種類
+- [W3C WebAuthn L3 5.4.7 Attestation Conveyance Preference Enumeration](https://www.w3.org/TR/webauthn-3/#enum-attestation-convey) — none、indirect、direct、enterprise の 4 つの指定と既定値 none
 
 ### 問題
 
@@ -33,82 +34,84 @@ Q: attestation の既定値は？
 - [ ] direct
 - [ ] indirect
 - [ ] enterprise
-A: 求めない設定が既定。
+A: プライバシー保護のため、証明を求めない none が既定値である。direct や indirect、enterprise はいずれも認証器からの証明を明示的に求める設定であり、既定ではない。
 
 ## attestation-2
 
-status: draft
+status: reviewed
 
-アテステーションの種類は Basic、Self、AttCA、AnonCA、None。W3C は、アテステーションだけでは中間者攻撃を防げないと注意する (13.4.4)。
+アテステーションの種別は Basic、Self、AttCA、AnonCA、None の 5 つである。ただし W3C は、アテステーション単独では中間者攻撃を防げないと注意している (13.4.4)。利用者が意図した認証器が生成した証明か、攻撃者の認証器が生成した証明かまでは検証できないためである。
 
 ### スレッド
 
-- Android SafetyNet のアテステーション形式は非推奨
-- 検証には認証器メーカーのメタデータや信頼ルートが必要
-- 信頼できない値を前提に許可判定をしない
+- Android SafetyNet のアテステーション形式は WebAuthn L3 で非推奨となっている
+- 検証には認証器メーカーのメタデータや信頼ルートが必要である
+- 信頼できない値を前提に許可判定をしてはならない
 
 ### 出典
 
-- [W3C WebAuthn L3 6.5 Attestation Types](https://www.w3.org/TR/webauthn-3/#sctn-attestation-types) — 種類
-- [W3C WebAuthn L3 13.4.4 Attestation Limitations](https://www.w3.org/TR/webauthn-3/#sctn-attestation-limitations) — 限界
+- [W3C WebAuthn L3 6.5.3 Attestation Types](https://www.w3.org/TR/webauthn-3/#sctn-attestation-types) — Basic、Self、AttCA、AnonCA、None の 5 種別
+- [W3C WebAuthn L3 8.5 Android SafetyNet Attestation Statement Format](https://www.w3.org/TR/webauthn-3/#sctn-android-safetynet-attestation) — Android SafetyNet 形式の非推奨
+- [W3C WebAuthn L3 13.4.4 Attestation Limitations](https://www.w3.org/TR/webauthn-3/#sctn-attestation-limitations) — 単独では中間者攻撃を防げない限界
 
 ### 問題
 
 Q: W3C が述べるアテステーションの限界は？
-- [x] 中間者攻撃を単独では防げない
-- [ ] 常に偽造できる
-- [ ] 秘密鍵を漏らす
-- [ ] 使うと登録できなくなる
-A: アテステーションは出自の確認で、通信路の保護ではない。
+- [x] 単独では中間者攻撃を防げない
+- [ ] 証明は常に偽造できてしまう
+- [ ] 認証器の秘密鍵を漏らしてしまう
+- [ ] 使うと資格情報を登録できない
+A: アテステーションは認証器の出自を示すのみで、利用者が意図した認証器からの証明か中間者攻撃によるものかは区別できない。正しく検証すれば常に偽造できるわけではなく、秘密鍵を漏らす仕組みでもない。
 
 ## attestation-3
 
-status: draft
+status: reviewed
 
-プライバシーの観点で、アテステーションを求めると認証器のモデルが分かる。NIST は、公開向けのアプリでは、アテステーションがないことを理由に使用を拒否すべきでない (SHOULD NOT) とする。
+アテステーションを求めると認証器のモデルが分かるため、プライバシーや利用可能性に影響する。NIST は広範な公開向けアプリで、アテステーションがないことを理由に同期型認証器の使用を妨げるべきでない (SHOULD NOT) とする。消費者向け製品では対応が限られ、必須にするとフィッシングに弱い認証手段へ利用者が流れる恐れがあるためである。
 
 ### スレッド
 
 - 企業向けでは enterprise アテステーションで、管理された認証器だけを許可できる
 - 要件が明確なときだけ direct を使う
-- 求めるほど、利用できる認証器が減る
+- アテステーションを求めるほど、利用できる認証器が減る
 
 ### 出典
 
-- [NIST SP 800-63B-4 Appendix B Syncable Authenticators](https://pages.nist.gov/800-63-4/sp800-63b/syncable/#appB) — 公開アプリでの扱い
-- [A Tour of WebAuthn: Enterprise attestation](https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#enterprise-attestation) — 企業向け
+- [NIST SP 800-63B-4 Appendix B Syncable Authenticators](https://pages.nist.gov/800-63-4/sp800-63b/syncable/#appB) — 公開向けアプリでの同期型認証器とアテステーションの扱い (SHOULD NOT)
+- [A Tour of WebAuthn: Enterprise attestation](https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#enterprise-attestation) — 企業向けアテステーションの運用
 
 ### 問題
 
 Q: 一般向けのアプリでの NIST の推奨は？
-- [x] アテステーションがないことを理由に拒否しない
-- [ ] 必ず direct を要求する
-- [ ] アテステーションを必須にする
-- [ ] 同期型を禁止する
-A: 利用可能な認証器を狭めないため。
+- [x] アテステーションがなくても拒否しない
+- [ ] すべての登録で direct を必須にする
+- [ ] アテステーションの検証を必須にする
+- [ ] 同期型認証器の利用をすべて禁止する
+A: 消費者向け製品ではアテステーション対応が限られ、必須にするとフィッシングに弱い認証手段へ利用者が移る恐れがある。direct やアテステーションを必須にしたり、同期型認証器を禁止したりするのは公開向けアプリの推奨に反する。
 
 ## attestation-4
 
-status: draft
+status: reviewed
 
-拡張 (extensions) は追加機能を要求する仕組み。credProps は資格情報の性質、prf は鍵導出、largeBlob は大きなデータの保存。RP は、要求しない拡張が返ることと、要求した拡張が処理されないことに備えなければならない (MUST)。
+拡張 (extensions) は登録や認証時に追加機能を要求する仕組みである。credProps は資格情報の性質、prf は鍵導出、largeBlob は大きなデータの保存に使う。すべての拡張はクライアントと認証器の双方で任意 (OPTIONAL) のため、RP は未要求の拡張が返ることと、要求した拡張が処理されないことの両方に備えなければならない (MUST)。
 
 ### スレッド
 
-- 結果は無条件に信頼せず、未対応でも動くようにする
-- AAGUID は認証器の種類を示し、パスキープロバイダーの識別に使える
-- 拡張の対応状況はブラウザごとに異なる
+- 拡張の結果は無条件に信頼せず、未対応でも動くように設計する
+- AAGUID は認証器のモデルを示し、パスキープロバイダーの識別に使える
+- 拡張の対応状況はブラウザや認証器ごとに異なる
 
 ### 出典
 
-- [W3C WebAuthn L3 10 Defined Extensions](https://www.w3.org/TR/webauthn-3/#sctn-defined-extensions) — credProps、prf、largeBlob
-- [A Tour of WebAuthn: Attestation](https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#attestation-1) — AAGUID
+- [W3C WebAuthn L3 7.1 Registering a New Credential](https://www.w3.org/TR/webauthn-3/#sctn-registering-a-new-credential) — 未要求の拡張と未処理の拡張に備える MUST 要件
+- [W3C WebAuthn L3 10 Defined Extensions](https://www.w3.org/TR/webauthn-3/#sctn-defined-extensions) — credProps、prf、largeBlob の定義
+- [A Tour of WebAuthn: Attestation](https://imperialviolet.org/tourofwebauthn/tourofwebauthn.html#attestation-1) — AAGUID による認証器モデルやパスキープロバイダーの識別
 
 ### 問題
 
 Q: RP が拡張について備えるべきことは？
-- [x] 要求していない拡張が返る、要求した拡張が処理されない
-- [ ] 必ず全拡張が返る
-- [ ] 拡張は使えない
-- [ ] 拡張は常に暗号化される
-A: 仕様が MUST として求める。
+- [x] 未要求の拡張が返ることや、要求した拡張が未処理になること
+- [ ] 要求したすべての拡張の結果が必ず返ってくることを前提にする
+- [ ] ブラウザと認証器が仕様上のすべての拡張に対応していること
+- [ ] 拡張の出力がすべて暗号化されて返ってくることを前提にする
+A: すべての拡張はクライアントと認証器の双方で任意 (OPTIONAL) であり、仕様は未要求の拡張が返る場合と要求した拡張が処理されない場合への対応を MUST としている。全拡張の対応や返却、常時暗号化を前提にすることはできない。

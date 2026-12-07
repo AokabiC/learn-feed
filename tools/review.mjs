@@ -70,8 +70,14 @@ if (cmd === 'next') {
   // 4 つ以上のバッククォートで囲まれた最も長いブロックを章とみなす。
   // 3 つで囲まれてしまった場合にも備えて、frontmatter で始まるブロックを優先する
   const blocks = [...reply.matchAll(/^(`{3,})[^\n]*\n([\s\S]*?)\n\1\s*$/gm)].map((m) => m[2]);
-  const body = blocks.filter((b) => b.trimStart().startsWith('---')).sort((a, b) => b.length - a.length)[0];
-  if (!body) die('返答に、--- で始まる章のコードブロックが見つかりません');
+  let body = blocks.filter((b) => b.trimStart().startsWith('---')).sort((a, b) => b.length - a.length)[0];
+  // Gemini アプリのコピーボタンはコードブロックの囲みを外してコピーするので、
+  // 囲みがなければ frontmatter (--- の次の行が id:) から末尾までを章とみなす
+  if (!body) {
+    const start = reply.search(/^---\n(?=id:)/m);
+    if (start >= 0) body = reply.slice(start).replace(/\n`{3,}\s*$/, '');
+  }
+  if (!body) die('返答に、--- と id: で始まる章が見つかりません');
   const report = reply.slice(0, reply.indexOf(body)).replace(/^`{3,}[^\n]*\n?$/m, '').trim();
 
   const before = skeleton(readFileSync(file, 'utf8'));

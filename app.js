@@ -1,29 +1,58 @@
-// Learn Feed: SNS のタイムライン風に学習コンテンツを読む静的 PWA
+// Learn Feed: SNS のタイムライン風に、スワイプで判定しながら学ぶ静的 PWA
 // 進捗はサーバーに送らず、端末の localStorage にだけ保存する
 
-const STORE_KEY = 'learn-feed:v1';
-const BATCH = 20;
+const STORE_KEY = 'learn-feed:v2';
+const OLD_STORE_KEY = 'learn-feed:v1';
+const BATCH = 12;
+const MIN = 60 * 1000;
+const DAY = 24 * 60 * MIN;
+// 「知らなかった」「忘れてた」カードを同じセッション内でもう一度出すまでの時間
+const RELEARN_DELAY = 3 * MIN;
+// この間隔 (日) を超えて覚えていたら「習得」とみなす
+const MASTERED_DAYS = 21;
+// 新しいカードを何枚出すごとに復習を 1 枚混ぜるか
+const REVIEW_EVERY = 3;
+
+const XP = { known: 5, unknown: 3, remembered: 10, forgot: 4, explain: 30 };
+const LEVEL_NAMES = ['入口', 'L1 前提知識', 'L2 プロトコル', 'L3 攻撃と防御', 'L4 設計', 'L5 最前線'];
 
 // ---------- 状態 ----------
 
 const defaultState = () => ({
-  read: {},          // "topicId/postId" -> 既読にした時刻
+  srs: {},           // "topicId/postId" -> { iv: 間隔(日), ef: 易しさ, due: 次に出す時刻, n: 正解回数, lapses: 忘れた回数, seen: 初見の時刻 }
+  explained: {},     // "topicId/chapterId" -> { at, answer, score }
   bookmarks: {},     // "topicId/postId" -> 保存した時刻
   disabled: {},      // topicId -> true (フィードに流さない)
   customTopics: [],  // 端末から追加したトピック (JSON そのもの)
-  showRead: false,   // フィードに既読も出すか
+  log: {},           // "YYYY-MM-DD" (端末のローカル日付) -> { n: 判定数, xp }
+  xp: 0,
+  goal: 20,          // 1 日の目標 (判定するカード枚数)
   mode: 'order',     // order: カリキュラム順 / shuffle: ランダム
 });
 
 function loadState() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (!raw) return defaultState();
-    return { ...defaultState(), ...JSON.parse(raw) };
+    if (raw) return { ...defaultState(), ...JSON.parse(raw) };
+    return migrateV1();
   } catch {
     // プライベートブラウズなどで localStorage が使えなくても読めるようにする
     return defaultState();
   }
+}
+
+// v1 (既読フラグだけの形式) からの移行。既読は「知ってた」と同じ扱いにする
+function migrateV1() {
+  const s = defaultState();
+  const raw = localStorage.getItem(OLD_STORE_KEY);
+  if (!raw) return s;
+  const old = JSON.parse(raw);
+  for (const [k, at] of Object.entries(old.read ?? {})) s.srs[k] = { iv: 4, ef: 2.5, due: at + 4 * DAY, n: 1, lapses: 0, seen: at };
+  s.bookmarks = old.bookmarks ?? {};
+  s.disabled = old.disabled ?? {};
+  s.customTopics = old.customTopics ?? [];
+  s.mode = old.mode ?? 'order';
+  return s;
 }
 
 let state = loadState();
@@ -35,6 +64,9 @@ function saveState() {
     toast('この端末では進捗を保存できません');
   }
 }
+
+const todayKey = () => new Date().toLocaleDateString('sv');
+const todayLog = () => (state.log[todayKey()] ??= { n: 0, xp: 0 });
 
 // ---------- トピック ----------
 
@@ -75,27 +107,171 @@ async function loadTopics() {
   for (const t of state.customTopics) {
     try { next.set(t.id, { ...validateTopic(t), builtin: false }); } catch (e) { console.warn(e); }
   }
-  topics = next;
+  // レベル順 (入口 → L5) に並べる。同じレベルは index.json の順
+  topics = new Map([...next.entries()].sort((a, b) => (a[1].level ?? 9) - (b[1].level ?? 9)));
 }
 
-const keyOf = (topicId, postId) => `${topicId}/${postId}`;
+const keyOf = (topicId, id) => `${topicId}/${id}`;
 
-function chapterTitle(topic, chapterId) {
-  return topic.chapters?.find((c) => c.id === chapterId)?.title ?? '';
+function findPost(k) {
+  const [tid, pid] = k.split('/');
+  const t = topics.get(tid);
+  const p = t?.posts.find((x) => x.id === pid);
+  return p ? { topic: t, post: p } : null;
 }
 
-function topicProgress(topic, chapterId) {
+function chapterOf(topic, chapterId) {
+  return topic.chapters?.find((c) => c.id === chapterId);
+}
+
+// カードの習熟度: new (未判定) / learning (学習中) / mastered (習得)
+function cardStatus(k) {
+  const s = state.srs[k];
+  if (!s) return 'new';
+  return s.iv >= MASTERED_DAYS ? 'mastered' : 'learning';
+}
+
+function topicStats(topic, chapterId) {
   const posts = chapterId ? topic.posts.filter((p) => p.chapter === chapterId) : topic.posts;
-  const done = posts.filter((p) => state.read[keyOf(topic.id, p.id)]).length;
-  return { done, total: posts.length };
+  const st = { new: 0, learning: 0, mastered: 0, total: posts.length };
+  for (const p of posts) st[cardStatus(keyOf(topic.id, p.id))]++;
+  return st;
+}
+
+function dueReviews(now = Date.now()) {
+  const out = [];
+  for (const [k, s] of Object.entries(state.srs)) {
+    if (s.due > now) continue;
+    const f = findPost(k);
+    if (f && !state.disabled[f.topic.id]) out.push(k);
+  }
+  return out.sort((a, b) => state.srs[a].due - state.srs[b].due);
+}
+
+// ---------- 間隔反復 (SM-2 を簡略化したもの) ----------
+
+function judge(k, kind) {
+  const now = Date.now();
+  const prev = state.srs[k];
+  const s = prev ? { ...prev } : { iv: 0, ef: 2.5, due: now, n: 0, lapses: 0, seen: now };
+  if (kind === 'known') {
+    // 初見で知っていたものは、最初の復習を数日後にして手間を減らす
+    Object.assign(s, { iv: 4, n: 1, due: now + 4 * DAY });
+  } else if (kind === 'remembered') {
+    s.iv = s.iv === 0 ? 1 : Math.max(s.iv + 1, Math.round(s.iv * s.ef));
+    s.ef = Math.min(3.0, s.ef + 0.05);
+    s.n += 1;
+    s.due = now + s.iv * DAY;
+  } else {
+    // unknown (初見で知らなかった) と forgot (忘れてた) は、同じセッションのうちに問題として出し直す
+    if (kind === 'forgot') { s.lapses += 1; s.ef = Math.max(1.3, s.ef - 0.2); }
+    s.iv = 0;
+    s.due = now + RELEARN_DELAY;
+  }
+  state.srs[k] = s;
+  const gained = XP[kind];
+  award(gained);
+  saveState();
+  return { prev, gained };
+}
+
+// ---------- ゲーム要素 ----------
+
+let combo = 0;
+let comboTimer = null;
+
+function award(xp, countsForGoal = true) {
+  const log = todayLog();
+  const before = log.n;
+  if (countsForGoal) log.n += 1;
+  log.xp += xp;
+  state.xp += xp;
+  combo += 1;
+  clearTimeout(comboTimer);
+  // 30 秒手が止まったらコンボを切る
+  comboTimer = setTimeout(() => { combo = 0; }, 30 * 1000);
+  if (before < state.goal && log.n >= state.goal) setTimeout(celebrate, 350);
+  updateRing();
+}
+
+function unaward(xp, countsForGoal = true) {
+  const log = todayLog();
+  if (countsForGoal) log.n = Math.max(0, log.n - 1);
+  log.xp = Math.max(0, log.xp - xp);
+  state.xp = Math.max(0, state.xp - xp);
+  combo = Math.max(0, combo - 1);
+  updateRing();
+}
+
+function streak() {
+  // 目標を達成した日が何日続いているか。今日がまだ未達でも、昨日まで続いていれば途切れていない
+  let n = 0;
+  const d = new Date();
+  if ((state.log[d.toLocaleDateString('sv')]?.n ?? 0) >= state.goal) n++;
+  for (;;) {
+    d.setDate(d.getDate() - 1);
+    if ((state.log[d.toLocaleDateString('sv')]?.n ?? 0) >= state.goal) n++;
+    else break;
+  }
+  return n;
+}
+
+const levelOf = (xp) => Math.floor(Math.sqrt(xp / 40)) + 1;
+const xpForLevel = (lv) => 40 * (lv - 1) ** 2;
+
+function haptic(ms = 12) {
+  try { navigator.vibrate?.(ms); } catch { /* 振動に対応していない端末では何もしない */ }
+}
+
+function floatText(text, x, y, color) {
+  const el = document.createElement('div');
+  el.className = 'float';
+  el.textContent = text;
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  if (color) el.style.color = color;
+  $('#fx').appendChild(el);
+  setTimeout(() => el.remove(), 900);
+}
+
+function celebrate() {
+  haptic([20, 40, 20]);
+  const fx = $('#fx');
+  const colors = ['#1d9bf0', '#00ba7c', '#f91880', '#ffad1f', '#7856ff'];
+  for (let i = 0; i < 60; i++) {
+    const c = document.createElement('i');
+    c.className = 'confetti';
+    c.style.left = `${Math.random() * 100}vw`;
+    c.style.background = colors[i % colors.length];
+    c.style.animationDelay = `${Math.random() * 0.3}s`;
+    c.style.setProperty('--dx', `${(Math.random() - 0.5) * 200}px`);
+    fx.appendChild(c);
+    setTimeout(() => c.remove(), 2200);
+  }
+  toast(`今日の目標を達成！ 🔥 ${streak()} 日連続`);
+}
+
+function ringSvg(done, goal) {
+  const r = 14;
+  const c = 2 * Math.PI * r;
+  const pct = Math.min(1, done / goal);
+  return `<svg viewBox="0 0 36 36" class="ring"><circle cx="18" cy="18" r="${r}" class="ring-bg"/><circle cx="18" cy="18" r="${r}" class="ring-fg ${pct >= 1 ? 'is-done' : ''}" stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - pct)}"/></svg>`;
+}
+
+function updateRing() {
+  const el = $('#goal-ring');
+  if (!el) return;
+  const n = todayLog().n;
+  el.innerHTML = `${ringSvg(n, state.goal)}<span class="ring-label">${n >= state.goal ? '🔥' : `${n}/${state.goal}`}</span>`;
+  el.title = `今日 ${n} 枚 / 目標 ${state.goal} 枚`;
 }
 
 // ---------- フィードの組み立て ----------
 
 // 絞り込み (トピック・章) はセッション内だけ保持する
 let filter = null; // { topicId, chapterId? }
-// このセッションで既読にした投稿は、表示中のフィードから急に消えないよう残す
-const readThisSession = new Set();
+// 表示中の未判定カード。同じカードを二重に出さないために持つ
+const onScreen = new Set();
 
 function seededShuffle(arr, seed) {
   // 日付ごとに順番が変わり、同じ日のうちはリロードしても並びが変わらないようにする
@@ -109,28 +285,23 @@ function seededShuffle(arr, seed) {
   return a;
 }
 
-function buildFeed() {
-  const visible = (t, p) => {
-    const k = keyOf(t.id, p.id);
-    return state.showRead || !state.read[k] || readThisSession.has(k);
-  };
+function sourceTopics() {
+  if (filter) return [...topics.values()].filter((t) => t.id === filter.topicId);
+  return [...topics.values()].filter((t) => !state.disabled[t.id]);
+}
 
-  let sources = [...topics.values()].filter((t) => !state.disabled[t.id]);
-  if (filter) sources = [...topics.values()].filter((t) => t.id === filter.topicId);
-
-  const queues = sources.map((t) =>
+// 未判定のカードを、各トピックの順番は守りつつトピックを交互に混ぜて並べる
+function newQueue() {
+  const queues = sourceTopics().map((t) =>
     t.posts
       .filter((p) => !filter?.chapterId || p.chapter === filter.chapterId)
-      .filter((p) => visible(t, p))
-      .map((p) => ({ topic: t, post: p })),
+      .map((p) => keyOf(t.id, p.id))
+      .filter((k) => !state.srs[k]),
   );
-
   if (state.mode === 'shuffle') {
-    const today = Number(new Date().toISOString().slice(0, 10).replaceAll('-', ''));
+    const today = Number(todayKey().replaceAll('-', ''));
     return seededShuffle(queues.flat(), today);
   }
-
-  // カリキュラム順: 各トピックの順番は守りつつ、トピックを交互に混ぜてタイムラインらしくする
   const out = [];
   const idx = queues.map(() => 0);
   let remaining = queues.reduce((n, q) => n + q.length, 0);
@@ -140,6 +311,36 @@ function buildFeed() {
     });
   }
   return out;
+}
+
+// 章のカードを全部判定し終えたのに説明をまだ書いていない章
+function pendingExplains() {
+  const out = [];
+  for (const t of sourceTopics()) {
+    for (const c of t.chapters ?? []) {
+      if (!c.explain || state.explained[keyOf(t.id, c.id)]) continue;
+      if (filter?.chapterId && filter.chapterId !== c.id) continue;
+      const posts = t.posts.filter((p) => p.chapter === c.id);
+      if (posts.length && posts.every((p) => state.srs[keyOf(t.id, p.id)])) out.push(keyOf(t.id, c.id));
+    }
+  }
+  return out;
+}
+
+// 次に出すカードを n 枚選ぶ。判定のたびに状態が変わるので、毎回その時点の状態から選び直す
+let sinceReview = 0;
+function nextItems(n) {
+  const items = [];
+  const reviews = dueReviews().filter((k) => !onScreen.has(`r:${k}`) && (!filter || k.startsWith(filter.topicId + '/')));
+  const fresh = newQueue().filter((k) => !onScreen.has(`n:${k}`));
+  const explains = pendingExplains().filter((k) => !onScreen.has(`e:${k}`));
+  while (items.length < n && (reviews.length || fresh.length || explains.length)) {
+    if (explains.length) { items.push({ type: 'explain', key: explains.shift() }); continue; }
+    const wantReview = reviews.length && (sinceReview >= REVIEW_EVERY || !fresh.length);
+    if (wantReview) { items.push({ type: 'review', key: reviews.shift() }); sinceReview = 0; }
+    else if (fresh.length) { items.push({ type: 'new', key: fresh.shift() }); sinceReview++; }
+  }
+  return items;
 }
 
 // ---------- 描画ヘルパー ----------
@@ -168,154 +369,300 @@ function avatar(topic) {
   return `<div class="avatar" style="background:${esc(topic.color || '#1d9bf0')}">${esc(topic.icon || '📘')}</div>`;
 }
 
-function postCard(topic, post) {
+function head(topic, post, badge) {
+  const ch = chapterOf(topic, post?.chapter)?.title;
+  return `<div class="post-head">
+    <span class="post-name">${esc(topic.title)}</span>
+    <span class="post-handle">${ch ? '· ' + esc(ch) : ''}</span>
+    ${badge ? `<span class="badge ${badge.cls}">${badge.text}</span>` : ''}
+  </div>`;
+}
+
+function starBtn(k) {
+  const on = !!state.bookmarks[k];
+  return `<button class="act star ${on ? 'is-on' : ''}" data-toggle-star aria-label="保存">${on ? '★' : '☆'}</button>`;
+}
+
+// 新しいカード: 本文を読んで「知ってた / 知らなかった」をスワイプで答える
+function newCard(topic, post) {
   const k = keyOf(topic.id, post.id);
-  const isRead = !!state.read[k];
-  const isStar = !!state.bookmarks[k];
   const replies = post.thread?.length ?? 0;
-  const ch = chapterTitle(topic, post.chapter);
   return `
-  <article class="post ${isRead ? 'is-read' : ''}" data-key="${esc(k)}">
-    ${avatar(topic)}
-    <div class="post-main">
-      <div class="post-head">
-        <span class="post-name">${esc(topic.title)}</span>
-        <span class="post-handle">${ch ? '· ' + esc(ch) : ''}</span>
-      </div>
-      <div class="post-text" data-open>${rich(post.text)}</div>
-      <div class="post-actions">
-        <button class="act" data-open aria-label="スレッドを開く">💬 ${replies || ''}</button>
-        <button class="act read ${isRead ? 'is-on' : ''}" data-toggle-read aria-label="既読">✓ ${isRead ? '既読' : ''}</button>
-        <button class="act star ${isStar ? 'is-on' : ''}" data-toggle-star aria-label="保存">${isStar ? '★' : '☆'}</button>
-        <button class="act" data-share aria-label="共有">↗</button>
+  <article class="card" data-type="new" data-key="${esc(k)}">
+    <div class="swipe-bg"><span class="lbl-left">知らなかった 🤔</span><span class="lbl-right">✓ 知ってた</span></div>
+    <div class="post">
+      ${avatar(topic)}
+      <div class="post-main">
+        ${head(topic, post)}
+        <div class="post-text" data-open>${rich(post.text)}</div>
+        <div class="post-actions">
+          <button class="act" data-open aria-label="スレッドを開く">💬 ${replies || ''}</button>
+          ${starBtn(k)}
+          <span class="spacer"></span>
+          <button class="judge no" data-judge="unknown">知らなかった</button>
+          <button class="judge yes" data-judge="known">知ってた</button>
+        </div>
       </div>
     </div>
   </article>`;
 }
 
-function refreshCard(k) {
-  for (const el of document.querySelectorAll(`.post[data-key="${CSS.escape(k)}"]`)) {
-    const [tid, pid] = k.split('/');
+// 復習カード: 問題を見て思い出してから答えを開き、「覚えてた / 忘れてた」で答える
+function reviewCard(topic, post) {
+  const k = keyOf(topic.id, post.id);
+  const s = state.srs[k];
+  // 同じ投稿に問題が複数あるときは、復習の回数ごとに順番に出す
+  const quiz = post.quiz?.length ? post.quiz[(s.n + s.lapses) % post.quiz.length] : null;
+  const q = quiz ? quiz.q : 'この内容を思い出せる？';
+  const a = quiz ? rich(quiz.a) : rich(post.text);
+  return `
+  <article class="card" data-type="review" data-key="${esc(k)}">
+    <div class="swipe-bg"><span class="lbl-left">忘れてた 😵</span><span class="lbl-right">✓ 覚えてた</span></div>
+    <div class="post">
+      ${avatar(topic)}
+      <div class="post-main">
+        ${head(topic, post, { cls: 'review', text: '🔁 復習' })}
+        <div class="quiz-q">${rich(q)}</div>
+        <button class="reveal" data-reveal>タップして答えを見る</button>
+        <div class="quiz-a" hidden>${a}</div>
+        <div class="post-actions">
+          <button class="act" data-open aria-label="元の投稿を開く">💬</button>
+          ${starBtn(k)}
+          <span class="spacer"></span>
+          <button class="judge no" data-judge="forgot">忘れてた</button>
+          <button class="judge yes" data-judge="remembered">覚えてた</button>
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+
+// 章のまとめカード: 自分の言葉で説明を書き、要点のチェックリストで自己採点する
+function explainCard(topic, chapter) {
+  const k = keyOf(topic.id, chapter.id);
+  return `
+  <article class="card explain" data-type="explain" data-key="${esc(k)}">
+    <div class="post">
+      ${avatar(topic)}
+      <div class="post-main">
+        ${head(topic, null, { cls: 'explain', text: '✍️ 章のまとめ' })}
+        <div class="explain-ch">${esc(chapter.title)}</div>
+        <div class="quiz-q">${rich(chapter.explain.q)}</div>
+        <textarea class="explain-input" rows="4" placeholder="自分の言葉で書いてみる (箇条書きでも OK)"></textarea>
+        <div class="row"><button class="btn" data-explain-check>書けた → 要点と照らす</button><button class="btn secondary" data-explain-skip>あとで</button></div>
+        <div class="explain-points" hidden>
+          <p class="hint">含められた要点にチェック</p>
+          ${chapter.explain.points.map((p, i) => `<label class="point"><input type="checkbox" data-point="${i}"> <span>${rich(p)}</span></label>`).join('')}
+          <div class="row">
+            <button class="btn" data-explain-done>完了</button>
+            <button class="btn secondary" data-explain-claude>Claude に採点してもらう</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </article>`;
+}
+
+function renderItem(item) {
+  if (item.type === 'explain') {
+    const [tid, cid] = item.key.split('/');
     const t = topics.get(tid);
-    const p = t?.posts.find((x) => x.id === pid);
-    if (!p) continue;
-    const tmp = document.createElement('div');
-    tmp.innerHTML = postCard(t, p);
-    const fresh = tmp.firstElementChild;
-    el.replaceWith(fresh);
-    readObserver?.observe(fresh);
+    const c = chapterOf(t, cid);
+    onScreen.add(`e:${item.key}`);
+    return explainCard(t, c);
   }
+  const f = findPost(item.key);
+  if (!f) return '';
+  onScreen.add(`${item.type === 'new' ? 'n' : 'r'}:${item.key}`);
+  return item.type === 'new' ? newCard(f.topic, f.post) : reviewCard(f.topic, f.post);
 }
 
-function toast(msg) {
+function toast(msg, action) {
   const el = $('#toast');
-  el.textContent = msg;
+  el.innerHTML = esc(msg) + (action ? ` <button class="toast-btn">${esc(action.label)}</button>` : '');
   el.hidden = false;
+  if (action) el.querySelector('.toast-btn').onclick = () => { el.hidden = true; action.run(); };
   clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { el.hidden = true; }, 2200);
+  toast.timer = setTimeout(() => { el.hidden = true; }, action ? 4000 : 2400);
 }
 
-function setRead(k, on) {
-  if (on) { state.read[k] = Date.now(); readThisSession.add(k); } else delete state.read[k];
-  saveState();
-}
+// ---------- スワイプ ----------
 
-// ---------- 既読の自動判定 ----------
+// カードを横にドラッグして判定する。縦方向の動きはスクロールに任せる
+function setupSwipe(root) {
+  let card = null, sx = 0, sy = 0, dx = 0, locked = null, pid = null;
 
-// 投稿がまるごと画面の上へ流れていったら「読んだ」とみなす (SNS のように流し読みするため)
-let readObserver = null;
-function setupReadObserver() {
-  readObserver?.disconnect();
-  readObserver = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      if (e.isIntersecting || e.boundingClientRect.top > 0) continue;
-      const k = e.target.dataset.key;
-      if (!state.read[k]) {
-        setRead(k, true);
-        e.target.classList.add('is-read');
-        const btn = e.target.querySelector('[data-toggle-read]');
-        btn.classList.add('is-on');
-        btn.textContent = '✓ 既読';
-      }
+  root.addEventListener('pointerdown', (e) => {
+    const c = e.target.closest('.card');
+    if (!c || c.dataset.type === 'explain' || e.target.closest('button, textarea, a, input')) return;
+    card = c; sx = e.clientX; sy = e.clientY; dx = 0; locked = null; pid = e.pointerId;
+  });
+
+  root.addEventListener('pointermove', (e) => {
+    if (!card || e.pointerId !== pid) return;
+    const mx = e.clientX - sx, my = e.clientY - sy;
+    if (!locked) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      locked = Math.abs(mx) > Math.abs(my) ? 'x' : 'y';
+      if (locked === 'x') { card.setPointerCapture(pid); card.classList.add('dragging'); }
     }
-  }, { threshold: 0 });
+    if (locked !== 'x') return;
+    dx = mx;
+    const post = card.querySelector('.post');
+    post.style.transform = `translateX(${dx}px) rotate(${dx / 40}deg)`;
+    const th = card.offsetWidth * 0.28;
+    card.classList.toggle('go-right', dx > th);
+    card.classList.toggle('go-left', dx < -th);
+    card.style.setProperty('--p', Math.min(1, Math.abs(dx) / th));
+    card.dataset.dir = dx > 0 ? 'right' : 'left';
+  });
+
+  const end = (e) => {
+    if (!card || e.pointerId !== pid) return;
+    const c = card; card = null;
+    if (locked !== 'x') return;
+    c.classList.remove('dragging');
+    const th = c.offsetWidth * 0.28;
+    const post = c.querySelector('.post');
+    if (Math.abs(dx) > th) {
+      // 復習カードは答えを見ていなくても判定できる (思い出せた / 思い出せなかった、の自己申告)
+      const positive = dx > 0;
+      const kind = c.dataset.type === 'new' ? (positive ? 'known' : 'unknown') : (positive ? 'remembered' : 'forgot');
+      commitJudge(c, kind, e.clientX, e.clientY);
+    } else {
+      post.style.transform = '';
+      c.classList.remove('go-left', 'go-right');
+      c.style.setProperty('--p', 0);
+    }
+  };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
+  // クリックで誤ってスレッドが開かないよう、横ドラッグ直後のクリックは捨てる
+  root.addEventListener('click', (e) => { if (locked === 'x') { e.stopPropagation(); e.preventDefault(); locked = null; } }, true);
+}
+
+function commitJudge(cardEl, kind, x, y) {
+  const k = cardEl.dataset.key;
+  const type = cardEl.dataset.type;
+  const { prev, gained } = judge(k, kind);
+  haptic();
+  const positive = kind === 'known' || kind === 'remembered';
+  const rect = cardEl.getBoundingClientRect();
+  floatText(`+${gained} XP${combo >= 3 ? `  ×${combo}` : ''}`, x ?? rect.left + rect.width / 2, y ?? rect.top + 30, positive ? 'var(--read)' : 'var(--warn)');
+
+  // カードを飛ばしてから高さを畳む
+  const post = cardEl.querySelector('.post');
+  cardEl.classList.add('leaving');
+  post.style.transform = `translateX(${positive ? 120 : -120}%) rotate(${positive ? 8 : -8}deg)`;
+  setTimeout(() => {
+    cardEl.style.height = `${cardEl.offsetHeight}px`;
+    requestAnimationFrame(() => cardEl.classList.add('collapsed'));
+  }, 180);
+  const holder = cardEl;
+  const removeTimer = setTimeout(() => {
+    holder.remove();
+    onScreen.delete(`${type === 'new' ? 'n' : 'r'}:${k}`);
+    fillFeed();
+  }, 4200);
+
+  toast(positive ? (type === 'new' ? '知ってた ✓' : '覚えてた ✓') : 'もうすぐ問題で出ます 🔁', {
+    label: '取り消す',
+    run: () => {
+      clearTimeout(removeTimer);
+      if (prev) state.srs[k] = prev; else delete state.srs[k];
+      unaward(gained);
+      saveState();
+      holder.classList.remove('leaving', 'collapsed', 'go-left', 'go-right');
+      holder.style.height = '';
+      post.style.transform = '';
+    },
+  });
+  // 残りが少なくなったら次のカードを足す
+  if ($('#feed-list') && $('#feed-list').querySelectorAll('.card:not(.leaving)').length < 4) fillFeed();
 }
 
 // ---------- 画面: ホーム ----------
 
-let feedItems = [];
-let feedRendered = 0;
 let moreObserver = null;
 
 function renderFeed() {
+  const st = streak();
   setTitle('ホーム', `
-    <button class="pill ${state.mode === 'order' ? 'is-on' : ''}" data-mode="order">順番</button>
-    <button class="pill ${state.mode === 'shuffle' ? 'is-on' : ''}" data-mode="shuffle">シャッフル</button>`);
+    <button class="pill" data-mode-toggle title="出す順番">${state.mode === 'order' ? '📚 順番' : '🔀 シャッフル'}</button>
+    <span class="streak" title="目標を達成した連続日数">🔥 ${st}</span>
+    <button class="goal-ring" id="goal-ring" data-tab-jump="stats"></button>`);
+  updateRing();
 
-  feedItems = buildFeed();
-  feedRendered = 0;
+  onScreen.clear();
+  sinceReview = 0;
   const view = $('#view');
-  let head = '';
+  let bar = '';
   if (filter) {
     const t = topics.get(filter.topicId);
-    const label = t ? t.title + (filter.chapterId ? ' / ' + chapterTitle(t, filter.chapterId) : '') : '';
-    head = `<div class="filterbar">絞り込み中 <span class="chip">${esc(label)} <button data-clear-filter aria-label="解除">✕</button></span></div>`;
+    const label = t ? t.title + (filter.chapterId ? ' / ' + (chapterOf(t, filter.chapterId)?.title ?? '') : '') : '';
+    bar = `<div class="filterbar">絞り込み中 <span class="chip">${esc(label)} <button data-clear-filter aria-label="解除">✕</button></span></div>`;
   }
-  if (feedItems.length === 0) {
-    view.innerHTML = head + `<div class="empty"><strong>すべて読みました</strong>トピックを追加するか、設定で「既読も表示」をオンにしてください。</div>`;
-    return;
-  }
-  view.innerHTML = head + `<div id="feed-list"></div><div class="sentinel" id="sentinel"></div>`;
-  setupReadObserver();
-  appendFeed();
+  const due = dueReviews().length;
+  const hint = `<div class="feedhint">→ 右スワイプで「知ってた」、← 左で「知らなかった」${due ? ` · 復習 ${due} 枚` : ''}</div>`;
+  view.innerHTML = bar + hint + `<div id="feed-list"></div><div class="sentinel" id="sentinel"></div><div id="feed-end"></div>`;
+  fillFeed();
 
   moreObserver?.disconnect();
-  moreObserver = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) appendFeed(); }, { rootMargin: '800px' });
+  moreObserver = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) fillFeed(); }, { rootMargin: '600px' });
   moreObserver.observe($('#sentinel'));
 }
 
-function appendFeed() {
+function fillFeed() {
   const list = $('#feed-list');
-  if (!list || feedRendered >= feedItems.length) return;
-  const slice = feedItems.slice(feedRendered, feedRendered + BATCH);
-  feedRendered += slice.length;
-  list.insertAdjacentHTML('beforeend', slice.map(({ topic, post }) => postCard(topic, post)).join(''));
-  for (const el of list.querySelectorAll('.post:not([data-observed])')) {
-    el.dataset.observed = '1';
-    readObserver.observe(el);
-  }
-  if (feedRendered >= feedItems.length) {
-    $('#sentinel')?.insertAdjacentHTML('beforebegin', `<div class="empty">ここまでです 🎉</div>`);
-  }
+  if (!list) return;
+  const items = nextItems(BATCH - list.querySelectorAll('.card:not(.leaving)').length);
+  if (items.length) list.insertAdjacentHTML('beforeend', items.map(renderItem).join(''));
+  const end = $('#feed-end');
+  if (list.querySelectorAll('.card:not(.leaving)').length === 0) {
+    const next = Object.values(state.srs).filter((s) => s.due > Date.now()).sort((a, b) => a.due - b.due)[0];
+    const when = next ? (next.due - Date.now() < 60 * MIN ? `${Math.ceil((next.due - Date.now()) / MIN)} 分後` : new Date(next.due).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' })) : null;
+    end.innerHTML = `<div class="empty"><strong>今はここまで 🎉</strong>${when ? `次の復習は ${esc(when)} に出ます。` : ''}<br>トピック画面で別のトピックをオンにすると続けられます。</div>`;
+  } else end.innerHTML = '';
 }
 
 // ---------- 画面: トピック ----------
 
+function stackBar(st) {
+  const w = (n) => (st.total ? (n / st.total) * 100 : 0);
+  return `<div class="progress stack"><span class="m" style="width:${w(st.mastered)}%"></span><span class="l" style="width:${w(st.learning)}%"></span></div>`;
+}
+
 function renderTopics() {
   setTitle('トピック', '');
-  const items = [...topics.values()].map((t) => {
-    const { done, total } = topicProgress(t);
-    const pct = total ? Math.round((done / total) * 100) : 0;
+  let html = '';
+  let lastLevel = null;
+  for (const t of topics.values()) {
+    const lv = t.level ?? null;
+    if (lv !== lastLevel) {
+      html += `<div class="level-head">${esc(lv === null ? 'その他' : (LEVEL_NAMES[lv] ?? `L${lv}`))}</div>`;
+      lastLevel = lv;
+    }
+    const st = topicStats(t);
     const chapters = (t.chapters ?? []).map((c) => {
-      const cp = topicProgress(t, c.id);
-      return `<li><button data-filter-topic="${esc(t.id)}" data-filter-chapter="${esc(c.id)}">${esc(c.title)}</button><span class="count">${cp.done}/${cp.total}</span></li>`;
+      const cs = topicStats(t, c.id);
+      const ex = c.explain ? (state.explained[keyOf(t.id, c.id)] ? ' ✍️' : '') : '';
+      return `<li><button data-filter-topic="${esc(t.id)}" data-filter-chapter="${esc(c.id)}">${esc(c.title)}${ex}</button><span class="count">${cs.mastered + cs.learning}/${cs.total}</span></li>`;
     }).join('');
-    return `
+    html += `
     <div class="topic">
       <div class="topic-head">
         ${avatar(t)}
-        <button class="topic-title" data-filter-topic="${esc(t.id)}" style="text-align:left">${esc(t.title)}</button>
+        <button class="topic-title" data-filter-topic="${esc(t.id)}">${esc(t.title)}</button>
         <label class="switch" aria-label="フィードに流す"><input type="checkbox" data-enable="${esc(t.id)}" ${state.disabled[t.id] ? '' : 'checked'}><span></span></label>
       </div>
       ${t.description ? `<p class="topic-desc">${esc(t.description)}</p>` : ''}
-      <div class="progress"><span style="width:${pct}%"></span></div>
-      <div class="progress-label">${done} / ${total} 既読 (${pct}%)${t.builtin ? '' : ' · 端末で追加'}</div>
+      ${stackBar(st)}
+      <div class="progress-label">習得 ${st.mastered} · 学習中 ${st.learning} · 未読 ${st.new}${t.builtin ? '' : ' · 端末で追加'}</div>
       <details><summary class="progress-label">章ごとに読む</summary><ul class="chapters">${chapters}</ul></details>
       ${t.builtin ? '' : `<div class="row" style="margin-top:8px"><button class="btn secondary" data-remove-topic="${esc(t.id)}">このトピックを削除</button></div>`}
     </div>`;
-  }).join('');
-
-  $('#view').innerHTML = items + `
+  }
+  $('#view').innerHTML = html + `
     <div class="section">
       <h2>トピックを追加</h2>
       <p>決まった形式の JSON を URL かファイルで読み込むと、この端末に追加できます。全端末で使いたいトピックは、リポジトリの <code>topics/</code> に置いてください。</p>
@@ -333,34 +680,84 @@ async function addCustomTopic(json) {
   renderTopics();
 }
 
-// ---------- 画面: 保存 ----------
+// ---------- 画面: 記録 ----------
 
-function renderBookmarks() {
-  setTitle('保存', '');
-  const items = Object.entries(state.bookmarks)
-    .sort((a, b) => b[1] - a[1])
-    .map(([k]) => {
-      const [tid, pid] = k.split('/');
-      const t = topics.get(tid);
-      const p = t?.posts.find((x) => x.id === pid);
-      return p ? postCard(t, p) : '';
-    }).join('');
-  $('#view').innerHTML = items || `<div class="empty"><strong>保存した投稿はありません</strong>☆ を押すとここに集まります。</div>`;
+function heatmap() {
+  // 直近 15 週間の活動量を GitHub の草のように並べる (列 = 週、行 = 曜日)
+  const weeks = 15;
+  const d = new Date();
+  d.setDate(d.getDate() - d.getDay() - (weeks - 1) * 7);
+  let cells = '';
+  for (let w = 0; w < weeks; w++) {
+    for (let i = 0; i < 7; i++) {
+      const key = d.toLocaleDateString('sv');
+      const n = state.log[key]?.n ?? 0;
+      const future = d > new Date();
+      const lv = future ? -1 : n === 0 ? 0 : n < state.goal / 2 ? 1 : n < state.goal ? 2 : n < state.goal * 2 ? 3 : 4;
+      cells += `<i class="hm l${lv}" style="grid-column:${w + 1};grid-row:${i + 1}" title="${key}: ${n} 枚"></i>`;
+      d.setDate(d.getDate() + 1);
+    }
+  }
+  return `<div class="heatmap">${cells}</div>`;
+}
+
+function renderStats() {
+  setTitle('記録', '');
+  const lv = levelOf(state.xp);
+  const cur = xpForLevel(lv), nxt = xpForLevel(lv + 1);
+  const all = { new: 0, learning: 0, mastered: 0, total: 0 };
+  for (const t of topics.values()) {
+    const s = topicStats(t);
+    for (const k of Object.keys(all)) all[k] += s[k];
+  }
+  const due = dueReviews().length;
+  const bms = Object.entries(state.bookmarks).sort((a, b) => b[1] - a[1]).map(([k]) => {
+    const f = findPost(k);
+    return f ? `<li><button data-open-key="${esc(k)}">${esc(f.topic.icon || '')} ${esc(f.post.text.split('\n')[0].slice(0, 60))}</button></li>` : '';
+  }).join('');
+  $('#view').innerHTML = `
+    <div class="stats-grid">
+      <div class="stat"><div class="stat-num">🔥 ${streak()}</div><div class="stat-label">連続日数</div></div>
+      <div class="stat"><div class="stat-num">Lv.${lv}</div><div class="stat-label">${state.xp} XP</div></div>
+      <div class="stat"><div class="stat-num">${todayLog().n}/${state.goal}</div><div class="stat-label">今日</div></div>
+    </div>
+    <div class="section">
+      <h2>次のレベルまで</h2>
+      <div class="progress"><span style="width:${((state.xp - cur) / (nxt - cur)) * 100}%;background:var(--accent)"></span></div>
+      <div class="progress-label">あと ${nxt - state.xp} XP</div>
+    </div>
+    <div class="section">
+      <h2>活動</h2>
+      ${heatmap()}
+    </div>
+    <div class="section">
+      <h2>習熟度</h2>
+      ${stackBar(all)}
+      <div class="progress-label">習得 ${all.mastered} · 学習中 ${all.learning} · 未読 ${all.new} / 全 ${all.total} 枚${due ? ` · 復習待ち ${due} 枚` : ''}</div>
+      <p class="hint">「習得」は ${MASTERED_DAYS} 日以上の間隔をあけても覚えていたカード。</p>
+    </div>
+    <div class="section">
+      <h2>保存した投稿</h2>
+      ${bms ? `<ul class="bm-list">${bms}</ul>` : '<p>☆ を押した投稿がここに集まります。</p>'}
+    </div>`;
 }
 
 // ---------- 画面: 設定 ----------
 
 function renderSettings() {
   setTitle('設定', '');
-  const readCount = Object.keys(state.read).length;
   $('#view').innerHTML = `
     <div class="section">
-      <h2>表示</h2>
-      <div class="row"><label class="switch"><input type="checkbox" id="show-read" ${state.showRead ? 'checked' : ''}><span></span></label><span>フィードに既読の投稿も表示する</span></div>
+      <h2>1 日の目標</h2>
+      <div class="row">${[10, 20, 40, 80].map((g) => `<button class="pill ${state.goal === g ? 'is-on' : ''}" data-goal="${g}">${g} 枚</button>`).join('')}</div>
+    </div>
+    <div class="section">
+      <h2>操作</h2>
+      <p>カードを右にスワイプで「知ってた / 覚えてた」、左で「知らなかった / 忘れてた」。PC ではキーボードの → と ← で一番上のカードを判定し、Space で答えを開けます。「知らなかった」カードは数分後に問題として戻ってきて、覚えるほど出る間隔が延びます。</p>
     </div>
     <div class="section">
       <h2>進捗の移行</h2>
-      <p>進捗はこの端末にだけ保存されています (既読 ${readCount} 件)。別の端末に移すときは、書き出したファイルを相手の端末で読み込んでください。読み込むと既読と保存は合算されます。</p>
+      <p>進捗はこの端末にだけ保存されています。別の端末に移すときは、書き出したファイルを相手の端末で読み込んでください。読み込むと、カードごとに進んでいるほうが残ります。</p>
       <div class="row">
         <button class="btn" id="export">書き出す</button>
         <button class="btn secondary" id="import">読み込む</button>
@@ -369,7 +766,7 @@ function renderSettings() {
     </div>
     <div class="section">
       <h2>リセット</h2>
-      <p>既読と保存をすべて消します。追加したトピックは残ります。</p>
+      <p>学習の記録をすべて消します。追加したトピックは残ります。</p>
       <button class="btn danger" id="reset">進捗をリセット</button>
     </div>
     <div class="section">
@@ -379,11 +776,11 @@ function renderSettings() {
 }
 
 function exportProgress() {
-  const data = { app: 'learn-feed', version: 1, exportedAt: new Date().toISOString(), state };
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const data = { app: 'learn-feed', version: 2, exportedAt: new Date().toISOString(), state };
+  const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `learn-feed-progress-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `learn-feed-progress-${todayKey()}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -391,10 +788,25 @@ function exportProgress() {
 async function importProgress(file) {
   const data = JSON.parse(await file.text());
   if (data.app !== 'learn-feed' || !data.state) throw new Error('Learn Feed の進捗ファイルではありません');
-  const s = data.state;
-  // 端末間で進め方が違っても失わないよう、上書きではなく合算する
-  state.read = { ...s.read, ...state.read };
+  let s = data.state;
+  if (data.version === 1) {
+    // v1 の書き出しファイルも読めるようにする
+    const tmp = defaultState();
+    for (const [k, at] of Object.entries(s.read ?? {})) tmp.srs[k] = { iv: 4, ef: 2.5, due: at + 4 * DAY, n: 1, lapses: 0, seen: at };
+    s = { ...tmp, bookmarks: s.bookmarks ?? {}, customTopics: s.customTopics ?? [] };
+  }
+  // 端末間で進め方が違っても失わないよう、カードごとに間隔が長い (よく覚えている) ほうを残す
+  for (const [k, v] of Object.entries(s.srs ?? {})) {
+    const mine = state.srs[k];
+    if (!mine || v.iv > mine.iv || (v.iv === mine.iv && v.n > mine.n)) state.srs[k] = v;
+  }
+  state.explained = { ...s.explained, ...state.explained };
   state.bookmarks = { ...s.bookmarks, ...state.bookmarks };
+  for (const [d, v] of Object.entries(s.log ?? {})) {
+    const m = state.log[d];
+    state.log[d] = m ? { n: Math.max(m.n, v.n), xp: Math.max(m.xp, v.xp) } : v;
+  }
+  state.xp = Math.max(state.xp, s.xp ?? 0);
   const ids = new Set(state.customTopics.map((t) => t.id));
   state.customTopics = state.customTopics.concat((s.customTopics ?? []).filter((t) => !ids.has(t.id)));
   saveState();
@@ -405,19 +817,10 @@ async function importProgress(file) {
 
 // ---------- スレッド ----------
 
-function findPost(k) {
-  const [tid, pid] = k.split('/');
-  const t = topics.get(tid);
-  const p = t?.posts.find((x) => x.id === pid);
-  return p ? { topic: t, post: p } : null;
-}
-
 function openThread(k, push = true) {
   const found = findPost(k);
   if (!found) return;
   const { topic, post } = found;
-  // スレッドを開いたら読んだことにする
-  if (!state.read[k]) { setRead(k, true); refreshCard(k); }
 
   const replies = (post.thread ?? []).map((r) => `
     <div class="reply"><div class="reply-line"></div><div class="reply-text">${rich(r)}</div></div>`).join('');
@@ -425,14 +828,27 @@ function openThread(k, push = true) {
     .map((s) => ({ ...s, href: safeUrl(s.url) }))
     .filter((s) => s.href)
     .map((s) => `<li><a href="${esc(s.href)}" target="_blank" rel="noopener noreferrer">${esc(s.title || s.href)}</a></li>`).join('');
+  const quiz = (post.quiz ?? []).map((q) => `
+    <details class="thread-quiz"><summary>${rich(q.q)}</summary><div>${rich(q.a)}</div></details>`).join('');
 
   // 同じトピック内の前後へ移れるようにして、スレッドだけで章を読み進められるようにする
   const i = topic.posts.indexOf(post);
   const prev = topic.posts[i - 1];
   const next = topic.posts[i + 1];
+  const st = state.srs[k];
+  const status = !st ? '' : cardStatus(k) === 'mastered' ? '<span class="badge mastered">習得</span>' : '<span class="badge learning">学習中</span>';
 
-  $('#thread-body').innerHTML = postCard(topic, post) + replies +
+  $('#thread-body').innerHTML = `
+    <div class="post" data-key="${esc(k)}">
+      ${avatar(topic)}
+      <div class="post-main">
+        ${head(topic, post)}
+        <div class="post-text">${rich(post.text)}</div>
+        <div class="post-actions">${status}<span class="spacer"></span>${starBtn(k)}</div>
+      </div>
+    </div>` + replies +
     (sources ? `<div class="sources"><h2>出典</h2><ul>${sources}</ul></div>` : '') +
+    (quiz ? `<div class="sources"><h2>確認問題</h2>${quiz}</div>` : '') +
     `<div class="thread-nav">
       <button class="btn secondary" ${prev ? `data-goto="${esc(keyOf(topic.id, prev.id))}"` : 'disabled'}>← 前へ</button>
       <button class="btn" ${next ? `data-goto="${esc(keyOf(topic.id, next.id))}"` : 'disabled'}>次へ →</button>
@@ -459,7 +875,7 @@ function setTitle(title, actions) {
 
 function render() {
   for (const b of document.querySelectorAll('.tab')) b.classList.toggle('is-active', b.dataset.tab === currentTab);
-  ({ feed: renderFeed, topics: renderTopics, bookmarks: renderBookmarks, settings: renderSettings })[currentTab]();
+  ({ feed: renderFeed, topics: renderTopics, stats: renderStats, settings: renderSettings })[currentTab]();
 }
 
 function go(tab) {
@@ -470,6 +886,13 @@ function go(tab) {
 
 // ---------- イベント ----------
 
+function revealAnswer(card) {
+  const a = card.querySelector('.quiz-a');
+  if (!a || !a.hidden) return;
+  a.hidden = false;
+  card.querySelector('[data-reveal]')?.remove();
+}
+
 document.addEventListener('click', async (ev) => {
   const t = ev.target.closest('button, [data-open], summary, a');
   if (!t) return;
@@ -479,35 +902,69 @@ document.addEventListener('click', async (ev) => {
     if (t.dataset.tab === currentTab) { window.scrollTo({ top: 0, behavior: 'smooth' }); if (currentTab === 'feed') renderFeed(); return; }
     return go(t.dataset.tab);
   }
-  if (t.dataset.mode) { state.mode = t.dataset.mode; saveState(); return renderFeed(); }
+  if (t.dataset.tabJump) return go(t.dataset.tabJump);
+  if (t.hasAttribute('data-mode-toggle')) { state.mode = state.mode === 'order' ? 'shuffle' : 'order'; saveState(); return renderFeed(); }
+  if (t.dataset.goal) { state.goal = Number(t.dataset.goal); saveState(); return renderSettings(); }
   if (t.hasAttribute('data-clear-filter')) { filter = null; return renderFeed(); }
   if (t.dataset.filterTopic) {
     filter = { topicId: t.dataset.filterTopic, chapterId: t.dataset.filterChapter };
     return go('feed');
   }
   if (t.dataset.goto) return openThread(t.dataset.goto, false);
+  if (t.dataset.openKey) return openThread(t.dataset.openKey);
   if (t.dataset.removeTopic) {
     if (!confirm('このトピックを端末から削除しますか？')) return;
     state.customTopics = state.customTopics.filter((x) => x.id !== t.dataset.removeTopic);
     saveState(); await loadTopics(); return renderTopics();
   }
 
-  const card = t.closest('.post');
+  const card = t.closest('.card, .thread .post');
   if (card) {
     const k = card.dataset.key;
-    if (t.hasAttribute('data-toggle-read')) { setRead(k, !state.read[k]); return refreshCard(k); }
+    if (t.dataset.judge) {
+      const r = t.getBoundingClientRect();
+      return commitJudge(card, t.dataset.judge, r.left + r.width / 2, r.top);
+    }
+    if (t.hasAttribute('data-reveal')) return revealAnswer(card);
     if (t.hasAttribute('data-toggle-star')) {
       if (state.bookmarks[k]) delete state.bookmarks[k]; else state.bookmarks[k] = Date.now();
-      saveState(); refreshCard(k);
-      if (currentTab === 'bookmarks') renderBookmarks();
+      saveState();
+      const on = !!state.bookmarks[k];
+      t.classList.toggle('is-on', on);
+      t.textContent = on ? '★' : '☆';
+      if (on) haptic();
       return;
     }
-    if (t.hasAttribute('data-share')) {
-      const url = `${location.origin}${location.pathname}#t=${encodeURIComponent(k)}`;
-      const text = findPost(k)?.post.text.slice(0, 100) ?? '';
-      if (navigator.share) navigator.share({ title: 'Learn Feed', text, url }).catch(() => {});
-      else { await navigator.clipboard?.writeText(url); toast('リンクをコピーしました'); }
+    if (t.hasAttribute('data-explain-check')) {
+      card.querySelector('.explain-points').hidden = false;
+      t.parentElement.hidden = true;
       return;
+    }
+    if (t.hasAttribute('data-explain-skip')) {
+      card.classList.add('collapsed');
+      return setTimeout(() => card.remove(), 300);
+    }
+    if (t.hasAttribute('data-explain-claude')) {
+      const [tid, cid] = k.split('/');
+      const c = chapterOf(topics.get(tid), cid);
+      const answer = card.querySelector('.explain-input').value;
+      const prompt = `認証・認可を学んでいます。次の問いに対する私の説明を、専門家の目で採点してください。誤り、抜けている要点、より正確な言い方を指摘してください。\n\n# 問い\n${c.explain.q}\n\n# 良い説明に含まれるべき要点\n${c.explain.points.map((p) => `- ${p}`).join('\n')}\n\n# 私の説明\n${answer || '(未記入)'}`;
+      try { await navigator.clipboard.writeText(prompt); toast('採点用のプロンプトをコピーしました。Claude に貼り付けてください'); } catch { toast('コピーできませんでした'); }
+      return;
+    }
+    if (t.hasAttribute('data-explain-done')) {
+      const boxes = [...card.querySelectorAll('[data-point]')];
+      const score = boxes.filter((b) => b.checked).length;
+      state.explained[k] = { at: Date.now(), answer: card.querySelector('.explain-input').value, score: `${score}/${boxes.length}` };
+      award(XP.explain, false);
+      saveState();
+      const r = t.getBoundingClientRect();
+      floatText(`+${XP.explain} XP`, r.left + r.width / 2, r.top, 'var(--accent)');
+      haptic();
+      toast(score === boxes.length ? '完璧！ ✍️' : `${score}/${boxes.length} 点。抜けた要点はスレッドで読み直そう`);
+      card.style.height = `${card.offsetHeight}px`;
+      requestAnimationFrame(() => card.classList.add('collapsed'));
+      return setTimeout(() => { card.remove(); onScreen.delete(`e:${k}`); fillFeed(); }, 350);
     }
     if (t.hasAttribute('data-open') && !$('#thread').contains(card)) return openThread(k);
   }
@@ -523,10 +980,17 @@ document.addEventListener('click', async (ev) => {
   if (t.id === 'export') return exportProgress();
   if (t.id === 'import') return $('#import-file').click();
   if (t.id === 'reset') {
-    if (!confirm('既読と保存をすべて消しますか？')) return;
-    state.read = {}; state.bookmarks = {}; readThisSession.clear(); saveState();
+    if (!confirm('学習の記録をすべて消しますか？')) return;
+    state = { ...defaultState(), customTopics: state.customTopics, disabled: state.disabled, goal: state.goal };
+    saveState();
     toast('リセットしました'); return renderSettings();
   }
+});
+
+// 復習カードは本文をタップしても答えが開くようにする
+document.addEventListener('click', (ev) => {
+  const q = ev.target.closest('.card[data-type="review"] .quiz-q');
+  if (q) revealAnswer(q.closest('.card'));
 });
 
 document.addEventListener('change', async (ev) => {
@@ -535,7 +999,6 @@ document.addEventListener('change', async (ev) => {
     if (t.checked) delete state.disabled[t.dataset.enable]; else state.disabled[t.dataset.enable] = true;
     return saveState();
   }
-  if (t.id === 'show-read') { state.showRead = t.checked; return saveState(); }
   if (t.id === 'topic-file' && t.files[0]) {
     try { await addCustomTopic(JSON.parse(await t.files[0].text())); } catch (e) { toast(`追加できませんでした: ${e.message}`); }
     t.value = '';
@@ -544,6 +1007,18 @@ document.addEventListener('change', async (ev) => {
     try { await importProgress(t.files[0]); } catch (e) { toast(`読み込めませんでした: ${e.message}`); }
     t.value = '';
   }
+});
+
+// PC 向け: 画面内で一番上にある未判定カードをキーボードで判定する
+document.addEventListener('keydown', (ev) => {
+  if (currentTab !== 'feed' || !$('#thread').hidden || ev.target.closest('textarea, input')) return;
+  const card = [...document.querySelectorAll('#feed-list .card:not(.leaving)')]
+    .find((c) => c.dataset.type !== 'explain' && c.getBoundingClientRect().bottom > 80);
+  if (!card) return;
+  const isNew = card.dataset.type === 'new';
+  if (ev.key === 'ArrowRight') { ev.preventDefault(); commitJudge(card, isNew ? 'known' : 'remembered'); }
+  else if (ev.key === 'ArrowLeft') { ev.preventDefault(); commitJudge(card, isNew ? 'unknown' : 'forgot'); }
+  else if (ev.key === ' ' && !isNew) { ev.preventDefault(); revealAnswer(card); }
 });
 
 window.addEventListener('popstate', (ev) => {
@@ -555,6 +1030,7 @@ window.addEventListener('popstate', (ev) => {
 
 async function main() {
   await loadTopics();
+  setupSwipe($('#view'));
   render();
   // 共有リンク (#t=topic/post) から開かれたときはそのスレッドを表示する
   const m = location.hash.match(/^#t=(.+)$/);

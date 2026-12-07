@@ -1,7 +1,13 @@
 {
   "topics": [
     "identity-overview.json",
+    "crypto-basics.json",
+    "web-security-basics.json",
     "webauthn.json",
-    "oauth-oidc.json"
+    "oauth-oidc.json",
+    "auth-attacks.json",
+    "authz-models.json",
+    "auth-design.json",
+    "identity-frontier.json"
   ]
 }

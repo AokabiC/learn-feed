@@ -1,0 +1,743 @@
+{
+  "id": "identity-frontier",
+  "title": "アイデンティティの最前線",
+  "icon": "🚀",
+  "color": "#ff7a00",
+  "level": 5,
+  "description": "デジタル ID ウォレット、検証可能な資格情報、OAuth の次、FedCM、パスキーの今後、AI エージェントの認可まで。2026 年 12 月時点の状態をもとに、最前線の追い方を学ぶ。",
+  "chapters": [
+    {
+      "id": "vc",
+      "title": "1. 検証可能な資格情報の基礎",
+      "explain": {
+        "q": "VC・SD-JWT・mdoc の違いと、選択的開示が何を解決するかを自分の言葉で説明してください。",
+        "points": [
+          "Issuer / Holder / Verifier の 3 者モデルと、Holder が保管・提示する点",
+          "選択的開示で必要な属性だけを出せる (年齢だけ、など)",
+          "フォーマットが複数ある (SD-JWT VC、mdoc) こと"
+        ]
+      }
+    },
+    {
+      "id": "oid4vc",
+      "title": "2. OpenID4VC とブラウザ API",
+      "explain": {
+        "q": "発行 (OpenID4VCI) と提示 (OpenID4VP) の分担と、Digital Credentials API が加わる理由を説明してください。",
+        "points": [
+          "VCI は OAuth 上の発行 API、VP は提示プロトコル",
+          "DCQL で必要なクレームを指定する",
+          "DC API はブラウザが仲介して UX と安全性を高める"
+        ]
+      }
+    },
+    {
+      "id": "countries",
+      "title": "3. 各国の動き",
+      "explain": {
+        "q": "EU と日本のデジタル ID の取り組みを、仕組みと現状の違いに触れて説明してください。",
+        "points": [
+          "EU は法規制でウォレット提供と受け入れを義務化",
+          "日本はマイナンバーカード + 公的個人認証をスマホに載せる",
+          "2 種類の電子証明書の役割分担"
+        ]
+      }
+    },
+    {
+      "id": "oauth",
+      "title": "4. OAuth の次",
+      "explain": {
+        "q": "OAuth 2.1・GNAP・Transaction Tokens がそれぞれ何を狙っているかを説明してください。",
+        "points": [
+          "2.1 は既存ベストプラクティスの統合",
+          "GNAP は別プロトコルとして再設計",
+          "Txn-Tokens はドメイン内のコンテキスト伝搬"
+        ]
+      }
+    },
+    {
+      "id": "browser-passkey",
+      "title": "5. ブラウザとパスキーの最前線",
+      "explain": {
+        "q": "サードパーティ Cookie 制限下のフェデレーションと、パスキーの課題への対応を説明してください。",
+        "points": [
+          "FedCM はブラウザ仲介でトラッキングと両立",
+          "Storage Access API は Cookie アクセスを許可制に",
+          "ROR・CX* でパスキーの運用上の壁を下げる"
+        ]
+      }
+    },
+    {
+      "id": "agent",
+      "title": "6. AI エージェントの認可",
+      "explain": {
+        "q": "エージェントに権限を委ねるときの課題と、現状使われる仕組みを説明してください。",
+        "points": [
+          "委任チェーンの検証、意図の伝達、一括失効の空白",
+          "MCP は OAuth の既存部品を組み合わせている",
+          "標準化は個人ドラフトの段階で議論中"
+        ]
+      }
+    },
+    {
+      "id": "follow",
+      "title": "7. 最前線の追い方",
+      "explain": {
+        "q": "どこで何が議論されているかを説明し、自分ならどう追うかを述べてください。",
+        "points": [
+          "IETF OAuth WG と OpenID Foundation の WG が仕様の場",
+          "FIDO・W3C がパスキーとブラウザ API",
+          "IIW・OSW・Identiverse で議論に触れる"
+        ]
+      }
+    }
+  ],
+  "posts": [
+    {
+      "id": "vc-1",
+      "chapter": "vc",
+      "text": "検証可能な資格情報 (VC) は、**Issuer が発行し、Holder が持ち、Verifier に提示する** 3 者モデル。運転免許証や学位証明のデジタル版。",
+      "thread": [
+        "Holder は多くの場合 credential の主体本人で、ウォレットに保管して自分で提示する。",
+        "Verifier は Issuer に毎回問い合わせなくても、署名で改ざんがないことを確かめられる。"
+      ],
+      "sources": [
+        {
+          "title": "Verifiable Credentials Data Model v2.0 (W3C)",
+          "url": "https://www.w3.org/TR/vc-data-model-2.0/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "VC のモデルで Holder が担う役割は何か。",
+          "a": "資格情報を保管し、必要なときに Verifier へ提示する。提示のタイミングと相手を本人が選べる点が、従来の ID 連携との違い。"
+        }
+      ]
+    },
+    {
+      "id": "vc-2",
+      "chapter": "vc",
+      "text": "W3C の VC Data Model 2.0 は、2025 年 5 月 15 日に **W3C 勧告** になった (2026 年 12 月時点で確定済み)。",
+      "thread": [
+        "データモデルだけを定め、セキュリティ機構は別の仕様で与える。SD-JWT などで保護する形を取れる。",
+        "「VC = JSON-LD + Linked Data Proofs」という古いイメージは、今は唯一の形ではない。"
+      ],
+      "sources": [
+        {
+          "title": "Verifiable Credentials Data Model v2.0 (W3C)",
+          "url": "https://www.w3.org/TR/vc-data-model-2.0/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "VC Data Model 2.0 の 2026 年 12 月時点の位置づけは。",
+          "a": "2025 年 5 月に W3C 勧告として確定している。ドラフトではない。"
+        }
+      ]
+    },
+    {
+      "id": "vc-3",
+      "chapter": "vc",
+      "text": "SD-JWT は JWT のクレームを **選択的に開示** する仕組み。2025 年 11 月に **RFC 9901** になった。",
+      "thread": [
+        "Issuer は各クレームをソルト付きハッシュにして署名し、元の値 (Disclosure) は Holder に渡す。Holder は見せたいものだけ Verifier に渡す。",
+        "ハッシュしか見えないクレームは、Disclosure なしには値を推測できない。"
+      ],
+      "sources": [
+        {
+          "title": "RFC 9901: Selective Disclosure for JSON Web Tokens",
+          "url": "https://www.rfc-editor.org/info/rfc9901"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "SD-JWT で、Holder が一部のクレームだけを見せられるのはなぜか。",
+          "a": "署名対象にはクレームのハッシュだけが入り、値は別の Disclosure として渡すから。見せたい Disclosure だけ添えれば、署名は有効なまま他は隠せる。"
+        },
+        {
+          "q": "SD-JWT の RFC 番号と、公開時期は。",
+          "a": "RFC 9901、2025 年 11 月。"
+        }
+      ]
+    },
+    {
+      "id": "vc-4",
+      "chapter": "vc",
+      "text": "**SD-JWT VC** は、SD-JWT を使った VC の形式を定める IETF ドラフト。2026 年 12 月時点で draft-28 が **RFC Editor Queue** にあり、RFC 番号はまだ付いていない。",
+      "thread": [
+        "選択的開示を使うか使わないかは選べる。RFC 7800 の `cnf` クレームの扱いも更新する。",
+        "OAuth WG が扱っており、OpenID4VC 系の実装で広く使われる形式。"
+      ],
+      "sources": [
+        {
+          "title": "draft-ietf-oauth-sd-jwt-vc (IETF Datatracker)",
+          "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "SD-JWT VC の 2026 年 12 月時点の状態は。",
+          "a": "draft-ietf-oauth-sd-jwt-vc-28 で、RFC Editor Queue。確定済みの RFC ではなくドラフト扱い。"
+        }
+      ]
+    },
+    {
+      "id": "vc-5",
+      "chapter": "vc",
+      "text": "**ISO/IEC 18013-5** (2021 年 9 月) は、モバイル運転免許証 (mDL) とリーダー間のインターフェースを定める。",
+      "thread": [
+        "holder の同意や鍵の保管は範囲外。データの出所と完全性を確かめられるようにする。",
+        "OpenID4VP を DC API 経由で使うときの mdoc 側の仕様 (ISO 18013-7) も、この系統にある。"
+      ],
+      "sources": [
+        {
+          "title": "ISO/IEC 18013-5:2021 (ISO)",
+          "url": "https://www.iso.org/standard/69084.html"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "ISO 18013-5 が標準化しているのは何と何の間のインターフェースか。",
+          "a": "mDL とリーダーの間、およびリーダーと発行機関のインフラの間。保管方法や同意の UI は範囲外。"
+        }
+      ]
+    },
+    {
+      "id": "oid4vc-1",
+      "chapter": "oid4vc",
+      "text": "**OpenID4VCI 1.0** は、VC を発行する API。OAuth 2.0 の上に作られ、Issuer が保護リソースの役になる。2025 年 9 月 16 日に Final。",
+      "thread": [
+        "Wallet が Authorization Code Flow でトークンを取り、Credential Endpoint から VC を受け取る。",
+        "PAR と PKCE が推奨される。"
+      ],
+      "sources": [
+        {
+          "title": "OpenID for Verifiable Credential Issuance 1.0",
+          "url": "https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "OpenID4VCI は何の上に作られ、Issuer はどの役割か。",
+          "a": "OAuth 2.0 の上。Credential Endpoint を持つ保護リソースとして振る舞う。"
+        }
+      ]
+    },
+    {
+      "id": "oid4vc-2",
+      "chapter": "oid4vc",
+      "text": "OpenID4VCI には **Pre-Authorized Code Flow** もある。Issuer が先に別経路で本人確認を済ませ、Credential Offer (リンクや QR) に付けたコードで発行する。",
+      "thread": [
+        "認可エンドポイントを通らない。コードを持つ人は誰でも発行を受けられるので、`tx_code` など別経路の確認で守る。",
+        "Credential Offer は JSON で、値渡し (`credential_offer`) と参照渡し (`credential_offer_uri`) がある。"
+      ],
+      "sources": [
+        {
+          "title": "OpenID for Verifiable Credential Issuance 1.0",
+          "url": "https://openid.net/specs/openid-4-verifiable-credential-issuance-1_0.html"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "Pre-Authorized Code Flow で注意すべきリスクは。",
+          "a": "コードを手に入れた人が追加の確認なしに VC を取得できてしまう。そのため Transaction Code を別チャネルで渡すなどの緩和が必要。"
+        }
+      ]
+    },
+    {
+      "id": "oid4vc-3",
+      "chapter": "oid4vc",
+      "text": "**OpenID4VP 1.0** は、VC の提示を要求・返却するプロトコル (2025 年 7 月 9 日 Final)。Verifier が OAuth の Client、Wallet が応答側になる。",
+      "thread": [
+        "Wallet は手元の VC に対してクエリを評価し、本人認証と同意を取って VP Token を返す。",
+        "クロスデバイスでは Verifier が QR を出し、Wallet が Request Object を取りに行く。"
+      ],
+      "sources": [
+        {
+          "title": "OpenID for Verifiable Presentations 1.0",
+          "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "OpenID4VP で VC を要求する側と、応答する側はそれぞれ誰か。",
+          "a": "要求するのは Verifier (OAuth の Client の位置)、応答するのは Wallet。Wallet が VP Token を返す。"
+        }
+      ]
+    },
+    {
+      "id": "oid4vc-4",
+      "chapter": "oid4vc",
+      "text": "**DCQL** (Digital Credentials Query Language) は、Verifier がどの VC のどのクレームが欲しいかを書く JSON のクエリ言語。",
+      "thread": [
+        "`dcql_query` パラメータで送り、`scope` とは併用しない。",
+        "形式 (SD-JWT VC か mdoc か)、必要なクレーム、holder binding の要否まで指定できる。"
+      ],
+      "sources": [
+        {
+          "title": "OpenID for Verifiable Presentations 1.0",
+          "url": "https://openid.net/specs/openid-4-verifiable-presentations-1_0.html"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "DCQL は何を解決するか。",
+          "a": "Verifier が必要な資格情報とクレームを細かく指定できること。scope の名前に頼るより、必要最小限の提示を要求しやすい。"
+        }
+      ]
+    },
+    {
+      "id": "oid4vc-5",
+      "chapter": "oid4vc",
+      "text": "**Digital Credentials API** は、サイトが `navigator.credentials.get()` で資格情報を要求し、ブラウザが仲介する API。W3C ではまだ **Working Draft** (2026 年 12 月 4 日版)。",
+      "thread": [
+        "リクエストは暗号化せずブラウザが検査でき、応答は Verifier と Holder だけが読める。ユーザー操作が必須。",
+        "OpenID4VP と ISO 18013-7 mdoc がプロトコルとして載る。",
+        "対応は Chrome / Edge 141 以降と Safari 26 以降。Firefox は 2026 年 12 月時点で未対応 (Can I use による)。"
+      ],
+      "sources": [
+        {
+          "title": "Digital Credentials (W3C Working Draft)",
+          "url": "https://www.w3.org/TR/digital-credentials/"
+        },
+        {
+          "title": "Can I use: DigitalCredential API",
+          "url": "https://caniuse.com/mdn-api_digitalcredential"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "Digital Credentials API でブラウザを仲介させる利点は。",
+          "a": "サイトが勝手に資格情報を盗み見られず、ユーザー操作と選択 UI を挟める。OS のウォレットとの連携や近接確認も使える。"
+        },
+        {
+          "q": "2026 年 12 月時点でこの API が未対応の主要ブラウザは。",
+          "a": "Firefox。Chrome / Edge と Safari は対応している。"
+        }
+      ]
+    },
+    {
+      "id": "countries-1",
+      "chapter": "countries",
+      "text": "EU は **eIDAS 改正規則 (EU) 2024/1183** で、全加盟国に EU デジタル ID ウォレットの提供を求める。期限は **2026 年末**。",
+      "thread": [
+        "本人確認が法的に必要な事業者は、ウォレットでの認証を受け入れる義務を負う。",
+        "市民は共有する属性を自分で選べる。"
+      ],
+      "sources": [
+        {
+          "title": "European Digital Identity Regulation (欧州委員会)",
+          "url": "https://digital-strategy.ec.europa.eu/en/policies/eudi-regulation"
+        },
+        {
+          "title": "EU Digital Identity Wallet (eudi.dev)",
+          "url": "https://eudi.dev/latest/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "EU デジタル ID ウォレットで、事業者側に課される義務は。",
+          "a": "本人確認を法的に求められる事業者は、ウォレットによる認証を受け入れなければならない。"
+        }
+      ]
+    },
+    {
+      "id": "countries-2",
+      "chapter": "countries",
+      "text": "EU の技術的な土台は **ARF** (Architecture and Reference Framework)。法令と実施規則を実装に落とす共通ベースラインで、eudi.dev に公開されている。",
+      "thread": [
+        "2026 年 7 月に v3.0.0 が出ている。仕様はまだ動く。",
+        "ウォレットが持つ属性の共有を、本人が管理する設計になっている。"
+      ],
+      "sources": [
+        {
+          "title": "EU Digital Identity Wallet (eudi.dev)",
+          "url": "https://eudi.dev/latest/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "ARF の役割は。",
+          "a": "EU デジタル ID ウォレットの法令を実装に落とす共通の技術ベースライン。"
+        }
+      ]
+    },
+    {
+      "id": "countries-3",
+      "chapter": "countries",
+      "text": "日本では **iPhone のマイナンバーカード** が 2025 年 6 月 24 日に始まった。マイナポータルアプリで Apple ウォレットに追加する。",
+      "thread": [
+        "マイナポータルのログイン、署名、コンビニでの証明書取得に対応する。",
+        "追加には物理カード、券面入力用暗証番号 (4 桁)、署名用パスワード (6〜16 文字) が必要。",
+        "店舗や窓口の本人確認書類としては、当時は使えないとされた。"
+      ],
+      "sources": [
+        {
+          "title": "マイナンバーカード機能のiPhoneへの搭載について (デジタル庁)",
+          "url": "https://www.digital.go.jp/news/ed0adc91-4d86-4cf6-a551-4961a07b00a2"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "iPhone へのマイナンバーカード追加に必要なものは。",
+          "a": "マイナポータルアプリ、物理カード、券面入力用暗証番号 (数字 4 桁)、署名用パスワード (英数字 6〜16 文字) など。"
+        }
+      ]
+    },
+    {
+      "id": "countries-4",
+      "chapter": "countries",
+      "text": "公的個人認証 (JPKI) には **2 種類の電子証明書** がある。\n\n利用者証明用: ログインなど (4 桁の数字、3 回でロック)\n署名用: 電子申請など (6〜16 桁の英数字、5 回でロック)",
+      "thread": [
+        "有効期間は 5 年。署名用は本人が文書に署名した証拠になり、利用者証明用は「その本人がアクセスした」ことの証明に使う。",
+        "SD-JWT や mdoc の VC とは別系統の仕組み。両者がどう並ぶかが、今後の論点になる。"
+      ],
+      "sources": [
+        {
+          "title": "公的個人認証サービス (JPKI)",
+          "url": "https://www.jpki.go.jp/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "公的個人認証の 2 つの証明書の使い分けは。",
+          "a": "利用者証明用はログインやコンビニ交付など、署名用は電子申請など。パスワードも別 (4 桁数字と 6〜16 桁英数字)。"
+        }
+      ]
+    },
+    {
+      "id": "oauth-1",
+      "chapter": "oauth",
+      "text": "**OAuth 2.1** は、OAuth 2.0 の実装で守るべき実践を 1 つにまとめる仕様。2026 年 12 月時点では draft-ietf-oauth-v2-1-17 で、**RFC ではない**。",
+      "thread": [
+        "PKCE 必須、Implicit と ROPC は廃止、リダイレクト URI は完全一致。",
+        "RFC 8252 や RFC 9700 の内容を取り込む。WG の IESG 提出マイルストーンは 2026 年 12 月。"
+      ],
+      "sources": [
+        {
+          "title": "draft-ietf-oauth-v2-1 (IETF Datatracker)",
+          "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/"
+        },
+        {
+          "title": "IETF OAuth Working Group",
+          "url": "https://datatracker.ietf.org/wg/oauth/about/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "OAuth 2.1 は新しい機能を足すものか。",
+          "a": "主に足し算ではなく、既存の拡張とベストプラクティスの統合。PKCE 必須化、Implicit と ROPC の廃止、リダイレクト URI の完全一致などを求める。"
+        },
+        {
+          "q": "2026 年 12 月時点で OAuth 2.1 は確定しているか。",
+          "a": "いいえ。draft-17 の Internet-Draft。"
+        }
+      ]
+    },
+    {
+      "id": "oauth-2",
+      "chapter": "oauth",
+      "text": "**GNAP** (RFC 9635、2024 年 10 月) は、OAuth の互換版ではなく **別のプロトコル** として設計された認可委任の仕組み。",
+      "thread": [
+        "ソフトウェアへの認可の委任と、その結果 (アクセス、ユーザー情報) の受け渡しを扱う。",
+        "OAuth のエコシステムが大きく、置き換えは進んでいない。"
+      ],
+      "sources": [
+        {
+          "title": "RFC 9635: GNAP",
+          "url": "https://www.rfc-editor.org/info/rfc9635"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "GNAP と OAuth 2.1 の立ち位置の違いは。",
+          "a": "OAuth 2.1 は OAuth 2.0 の整理・統合。GNAP は同じ問題を別のプロトコルとして再設計した RFC で、互換性を前提としない。"
+        }
+      ]
+    },
+    {
+      "id": "oauth-3",
+      "chapter": "oauth",
+      "text": "**Transaction Tokens** は、信頼ドメイン内でユーザーとワークロードの ID・認可コンテキストをサービス間に伝える短命トークン。2026 年 12 月時点で draft-11、IESG 提出前。",
+      "thread": [
+        "外部 API 呼び出しから始まる場合も、内部で始まる場合も、呼び出しチェーンで文脈を揃える目的。",
+        "OAuth WG の IESG 提出マイルストーンは 2026 年 12 月。"
+      ],
+      "sources": [
+        {
+          "title": "draft-ietf-oauth-transaction-tokens (IETF Datatracker)",
+          "url": "https://datatracker.ietf.org/doc/draft-ietf-oauth-transaction-tokens/"
+        },
+        {
+          "title": "IETF OAuth Working Group",
+          "url": "https://datatracker.ietf.org/wg/oauth/about/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "Transaction Tokens が解決する課題は。",
+          "a": "マイクロサービスの呼び出しチェーンで、元のユーザーや認可の文脈が失われたり、サービスごとにばらついたりすること。"
+        }
+      ]
+    },
+    {
+      "id": "browser-1",
+      "chapter": "browser-passkey",
+      "text": "**FedCM** は、サードパーティ Cookie やリダイレクトなしでフェデレーションログインをするための、ブラウザ仲介の API。",
+      "thread": [
+        "IdP と RP の間にブラウザが入り、ダイアログでアカウントを選ばせる。クロスサイトのトラッキングと正規のログインを区別しやすくなる。",
+        "対応は一様ではない。RP は FedCM 非対応の経路を残す必要がある。",
+        "同意が必要な法域では、ダイアログが同意の代わりにはならない。"
+      ],
+      "sources": [
+        {
+          "title": "FedCM overview (Chrome for Developers)",
+          "url": "https://developer.chrome.com/docs/identity/fedcm/overview"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "FedCM はなぜ必要か。",
+          "a": "従来のフェデレーションは iframe やサードパーティ Cookie に依存し、ブラウザが制限すると壊れる。ブラウザが仲介することで、トラッキングと区別しつつログインを維持できる。"
+        }
+      ]
+    },
+    {
+      "id": "browser-2",
+      "chapter": "browser-passkey",
+      "text": "**Storage Access API** は、iframe 内の埋め込みコンテンツが、ブロックされているサードパーティ Cookie に **許可を取って** アクセスする API。",
+      "thread": [
+        "`requestStorageAccess()` はユーザー操作が必要で、ブラウザはプロンプトを出すことがある。",
+        "許可は <トップレベルのサイト, 埋め込みサイト> の組で保持される。付与後は iframe を再読み込みして Cookie を送らせる。",
+        "SSO を提供する IdP の埋め込みが典型的な用途。"
+      ],
+      "sources": [
+        {
+          "title": "Storage Access API (MDN)",
+          "url": "https://developer.mozilla.org/en-US/docs/Web/API/Storage_Access_API"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "Storage Access API で `requestStorageAccess()` にユーザー操作が要るのはなぜか。",
+          "a": "埋め込みコンテンツがユーザーの気づかないうちに許可を求め続けたり、プロンプトを乱発したりするのを防ぐため。"
+        }
+      ]
+    },
+    {
+      "id": "browser-3",
+      "chapter": "browser-passkey",
+      "text": "**Related Origin Requests (ROR)** は、複数のドメインで 1 つのパスキー (RP ID) を共有する仕組み。",
+      "thread": [
+        "主ドメインの `/.well-known/webauthn` に `origins` の配列を置く。ブラウザは要求元がその一覧にあるか確かめる。",
+        "Chrome では ラベル (eTLD+1 の最初の部分) が 5 件までで、超えた分は無視される。",
+        "対応は Chrome と Safari。Firefox は 2026 年 1 月時点で検討中。Web サイトとアプリの共有は別の仕組み。"
+      ],
+      "sources": [
+        {
+          "title": "Related Origin Requests (web.dev)",
+          "url": "https://web.dev/articles/webauthn-related-origin-requests"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "ROR はどんな場合に使うか。",
+          "a": "1 社が国別ドメインなど複数のドメインを運営していて、同じパスキーで各サイトにログインさせたいとき。"
+        },
+        {
+          "q": "ROR で、主ドメインの何を見て要求元を確かめるか。",
+          "a": "`/.well-known/webauthn` の JSON にある `origins` 配列に、要求元 origin が含まれるか。"
+        }
+      ]
+    },
+    {
+      "id": "browser-4",
+      "chapter": "browser-passkey",
+      "text": "FIDO の **Credential Exchange** は、パスキーやパスワードを資格情報マネージャー間で移すための仕様。**CXF** (形式) と **CXP** (プロトコル) の 2 つ。",
+      "thread": [
+        "2026 年 12 月時点で、FIDO の配布ページでは CXF 1.0 が Proposed Standard (2026 年 3 月 9 日の errata)、CXP 1.0 は Working Draft (2024 年 10 月 3 日版)。",
+        "ページ自体に「early review draft」の表記も残っており、状態の記述は揺れている。"
+      ],
+      "sources": [
+        {
+          "title": "Download Credential Exchange Specifications (FIDO Alliance)",
+          "url": "https://fidoalliance.org/specifications-credential-exchange-specifications/download-credential-exchange-specifications/"
+        },
+        {
+          "title": "FIDO Credential Exchange Specifications (FIDO Alliance)",
+          "url": "https://fidoalliance.org/specifications-credential-exchange-specifications/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "CXF と CXP の役割の違いは。",
+          "a": "CXF は移す資格情報のデータ形式、CXP は 2 つのマネージャー間でそれを安全に転送するプロトコル。"
+        }
+      ]
+    },
+    {
+      "id": "browser-5",
+      "chapter": "browser-passkey",
+      "text": "パスキーの普及: FIDO Alliance の 2024 年の調査では、**53%** の人が少なくとも 1 つのアカウントでパスキーを有効にしていた。",
+      "thread": [
+        "全アカウントで有効にしたのは 22%。ベンダー報告の効果 (ログイン高速化、ヘルプデスク削減など) は、個別の事例で全てには当てはまらない。",
+        "普及が進むほど、移行 (CX*) と回復の設計が重要になる。"
+      ],
+      "sources": [
+        {
+          "title": "Passkeys (FIDO Alliance)",
+          "url": "https://fidoalliance.org/passkeys/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "パスキーの普及状況を示す数字を読むとき、何に注意するか。",
+          "a": "ベンダーや調査ごとに対象・条件が違い、効果の数字は個別の導入事例。一般化せず出典と条件を確かめる。"
+        }
+      ]
+    },
+    {
+      "id": "agent-1",
+      "chapter": "agent",
+      "text": "AI エージェントの認可で議論されている空白が **3 つ**ある (draft-chen-oauth-agent-authz-use-cases-05、個人ドラフト・Informational)。\n\n1. 同意時に元の意図が伝わらない\n2. 委任チェーンを検証できない\n3. 一括失効の標準がない",
+      "thread": [
+        "たとえばユーザー → Agent A → Agent B → Agent C のチェーンを、リソースサーバーが元のユーザーまでたどる標準的な方法はない。",
+        "RFC 7009 の失効は 1 トークンずつで、まとめて止めるまでの間に隙ができる。",
+        "IETF が支持した文書ではなく、OAuth WG への論点整理として読む。"
+      ],
+      "sources": [
+        {
+          "title": "draft-chen-oauth-agent-authz-use-cases-05",
+          "url": "https://datatracker.ietf.org/doc/html/draft-chen-oauth-agent-authz-use-cases-05"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "委任チェーンの空白とは何か。",
+          "a": "ユーザーから複数のエージェントを経由したとき、リソースサーバーがその連鎖を元のユーザーまで検証する標準的な方法がないこと。"
+        }
+      ]
+    },
+    {
+      "id": "agent-2",
+      "chapter": "agent",
+      "text": "**MCP の認可** は、新しいプロトコルではなく OAuth の既存部品の組み合わせ。MCP サーバーは OAuth 2.1 の **リソースサーバー**、MCP クライアントは OAuth クライアント。",
+      "thread": [
+        "MCP サーバーは Protected Resource Metadata (RFC 9728) を出し、クライアントはそこから認可サーバーを探す。",
+        "`resource` パラメータ (RFC 8707) でトークンの宛先を指定し、サーバーは自分宛のトークンだけ受け付ける。",
+        "クライアント登録は Client ID Metadata Documents が優先で、Dynamic Client Registration は後方互換として非推奨扱い (draft 版)。"
+      ],
+      "sources": [
+        {
+          "title": "MCP Authorization (draft)",
+          "url": "https://modelcontextprotocol.io/specification/draft/basic/authorization"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "MCP サーバーが自分宛でないトークンを受け付けてはいけないのはなぜか。",
+          "a": "他のサービス向けトークンを使い回されると、confused deputy などの攻撃になるため。`resource` による audience の確認が必須。"
+        }
+      ]
+    },
+    {
+      "id": "agent-3",
+      "chapter": "agent",
+      "text": "エージェント向けの標準化は **個人ドラフトが並ぶ段階**。2026 年 12 月時点で、採用済みの RFC はない。",
+      "thread": [
+        "検索で見つかる例: Token Exchange による委任を使う提案、WIMSE の識別子でエージェントを識別する提案、PAR で操作の提案を出す提案。",
+        "既存の拡張 (RAR、DPoP、Client ID Metadata Documents、Transaction Tokens) が使えるか、という検討が出発点。"
+      ],
+      "sources": [
+        {
+          "title": "draft-chen-oauth-agent-authz-use-cases-05",
+          "url": "https://datatracker.ietf.org/doc/html/draft-chen-oauth-agent-authz-use-cases-05"
+        },
+        {
+          "title": "IETF OAuth Working Group",
+          "url": "https://datatracker.ietf.org/wg/oauth/about/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "エージェントの認可で、既存の拡張だけでは足りないとされる例は。",
+          "a": "RAR は要求時に権限の値が決まっている必要があるが、エージェントは実行中に必要な権限を見つけることがあり、合わない。"
+        }
+      ]
+    },
+    {
+      "id": "follow-1",
+      "chapter": "follow",
+      "text": "仕様の動きを追う第一の場は **IETF OAuth WG**。OAuth 2.1、SD-JWT VC、Token Status List、エージェントの委任などを扱う。メーリングリストは oauth@ietf.org。",
+      "thread": [
+        "Datatracker で各ドラフトの状態 (WG、IESG、RFC Ed Queue) とマイルストーンを見る。",
+        "WIMSE や SPICE、EU デジタル ID ウォレットの取り組みとも連携している。"
+      ],
+      "sources": [
+        {
+          "title": "IETF OAuth Working Group",
+          "url": "https://datatracker.ietf.org/wg/oauth/about/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "ドラフトの「状態」をどこで確かめるか。",
+          "a": "IETF Datatracker。WG の段階、IESG、RFC Editor Queue、RFC 化のいずれかが分かる。"
+        }
+      ]
+    },
+    {
+      "id": "follow-2",
+      "chapter": "follow",
+      "text": "**OpenID Foundation** には 12 の WG がある (2026 年 12 月時点)。例: Digital Credentials Protocols (OpenID4VCI / VP)、FAPI、AuthZEN、Shared Signals、IPSIE、AAuth。",
+      "thread": [
+        "AI Identity Management は WG ではなく Community Group で、仕様は作らない。",
+        "W3C と FIDO は、Digital Credentials API (W3C) とパスキー仕様 (FIDO) の動きを追う場。"
+      ],
+      "sources": [
+        {
+          "title": "OpenID Foundation Working Groups",
+          "url": "https://openid.net/wg/"
+        },
+        {
+          "title": "Digital Credentials (W3C Working Draft)",
+          "url": "https://www.w3.org/TR/digital-credentials/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "OpenID4VCI と OpenID4VP は OpenID Foundation のどの WG が扱うか。",
+          "a": "Digital Credentials Protocols (DCP) WG。"
+        }
+      ]
+    },
+    {
+      "id": "follow-3",
+      "chapter": "follow",
+      "text": "**会議** で議論に触れる。\n\nIIW: 年 2 回のアンカンファレンス (マウンテンビュー)\nOSW: OAuth のセキュリティが主題 (2026 年は 5 月にライプツィヒ)\nIdentiverse: 次回は 2027 年 6 月 28 日〜7 月 1 日 (ラスベガス)",
+      "thread": [
+        "IIW は発表者なし。参加者がその場でセッションを立てる。次は 2027 年 4 月 27〜29 日。",
+        "OSW は査読付きの技術発表とアンカンファレンスの組み合わせ。製品宣伝は禁止。"
+      ],
+      "sources": [
+        {
+          "title": "Internet Identity Workshop",
+          "url": "https://internetidentityworkshop.com/"
+        },
+        {
+          "title": "OAuth Security Workshop",
+          "url": "https://oauth.secworkshop.events/"
+        },
+        {
+          "title": "Identiverse",
+          "url": "https://identiverse.com/"
+        }
+      ],
+      "quiz": [
+        {
+          "q": "IIW と OSW の形式の違いは。",
+          "a": "IIW は発表者のいないアンカンファレンス。OSW は査読された技術講演とアンカンファレンスの組み合わせ。"
+        }
+      ]
+    }
+  ]
+}

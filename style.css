@@ -61,7 +61,7 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
 
 /* 投稿カード */
 .post { display: flex; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--border); transition: background .15s; }
-.post:hover { background: var(--bg-elev); }
+@media (hover: hover) { .post:hover { background: var(--bg-elev); } }
 .post.is-read .post-text { color: var(--fg-muted); }
 .avatar { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; color: #fff; }
 .post-main { flex: 1; min-width: 0; }
@@ -138,23 +138,13 @@ input[type="url"], input[type="text"] { flex: 1; min-width: 0; padding: 8px 12px
 
 .toast { position: fixed; left: 50%; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 12px); transform: translateX(-50%); z-index: 30; background: var(--accent); color: #fff; padding: 8px 16px; border-radius: 8px; font-size: 14px; max-width: calc(100vw - 32px); }
 
-/* ===== v2: スワイプ判定・復習・ゲーム要素 ===== */
+/* ===== 投票・まとめ・ゲーム要素 ===== */
 :root { --warn: #ff7a00; }
 .spacer { flex: 1; }
 .post-actions { max-width: none; align-items: center; gap: 4px; }
 
-.card { position: relative; overflow: hidden; border-bottom: 1px solid var(--border); touch-action: pan-y; transition: height .25s ease, opacity .25s; }
-.card .post { position: relative; z-index: 1; background: var(--bg); border-bottom: 0; transition: transform .25s ease; }
-.card.dragging .post { transition: none; }
-.card.leaving .post { transition: transform .22s ease-in; }
-.card.collapsed { height: 0 !important; opacity: 0; border-bottom-width: 0; }
-.swipe-bg { position: absolute; inset: 0; display: flex; justify-content: space-between; align-items: center; padding: 0 20px; font-weight: 700; color: #fff; }
-.card[data-dir="right"] .swipe-bg { background: color-mix(in srgb, var(--read) calc(var(--p, 0) * 100%), var(--bg-elev)); }
-.card[data-dir="left"] .swipe-bg { background: color-mix(in srgb, var(--warn) calc(var(--p, 0) * 100%), var(--bg-elev)); }
-.swipe-bg span { opacity: 0; transition: opacity .1s, transform .1s; }
-.card[data-dir="right"] .lbl-right, .card[data-dir="left"] .lbl-left { opacity: calc(.3 + var(--p, 0) * .7); }
-.card.go-right .lbl-right, .card.go-left .lbl-left { transform: scale(1.15); }
-.card[data-dir="right"] .lbl-left, .card[data-dir="left"] .lbl-right { display: none; }
+.card { position: relative; border-bottom: 1px solid var(--border); }
+.card .post { border-bottom: 0; }
 
 .judge { padding: 5px 12px; border-radius: 999px; font-size: 13px; font-weight: 700; border: 1px solid var(--border); }
 .judge.yes { color: var(--read); border-color: color-mix(in srgb, var(--read) 50%, transparent); }
@@ -167,7 +157,7 @@ input[type="url"], input[type="text"] { flex: 1; min-width: 0; padding: 8px 12px
 .badge.mastered { background: color-mix(in srgb, var(--read) 18%, transparent); color: var(--read); margin-left: 0; }
 .badge.learning { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); margin-left: 0; }
 
-.quiz-q { font-weight: 700; font-size: 16px; margin: 6px 0 8px; white-space: pre-wrap; cursor: pointer; }
+.quiz-q { font-weight: 700; font-size: 16px; margin: 6px 0 10px; white-space: pre-wrap; }
 .reveal { width: 100%; padding: 14px; margin-bottom: 8px; border-radius: 12px; border: 1px dashed var(--border); color: var(--fg-muted); background: var(--bg-elev); }
 .quiz-a { color: var(--fg); padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: var(--bg-elev); white-space: pre-wrap; animation: pop .2s ease; }
 @keyframes pop { from { transform: scale(.97); opacity: 0; } }
@@ -175,8 +165,6 @@ input[type="url"], input[type="text"] { flex: 1; min-width: 0; padding: 8px 12px
 .explain-ch { font-size: 13px; color: var(--fg-muted); }
 .explain-input { width: 100%; margin: 4px 0 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-elev); color: var(--fg); font: inherit; resize: vertical; }
 .explain-points { margin-top: 8px; }
-.point { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; font-size: 14px; }
-.point input { margin-top: 4px; }
 .hint { color: var(--fg-muted); font-size: 12px; margin: 4px 0; }
 
 .feedhint { padding: 6px 16px; font-size: 12px; color: var(--fg-muted); border-bottom: 1px solid var(--border); }
@@ -222,3 +210,58 @@ input[type="url"], input[type="text"] { flex: 1; min-width: 0; padding: 8px 12px
 .thread-quiz { padding: 6px 0; border-bottom: 1px solid var(--border); }
 .thread-quiz summary { cursor: pointer; font-weight: 700; }
 .thread-quiz div { padding: 6px 0 2px; color: var(--fg-muted); white-space: pre-wrap; }
+
+/* ===== v3: 読む主体のタイムライン ===== */
+.badge.old { background: var(--bg-elev); color: var(--fg-muted); }
+.card.is-read .post-text { color: var(--fg); }
+
+/* 投票 (X の投票ポスト風) */
+.poll { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.poll-opt { position: relative; overflow: hidden; width: 100%; min-height: 40px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--accent); color: var(--accent); font-weight: 700; font-size: 14px; text-align: left; transition: transform .1s; }
+.poll-opt:active:not(:disabled) { transform: scale(.98); }
+.poll-opt.reveal { border-style: dashed; border-color: var(--border); color: var(--fg-muted); text-align: center; border-radius: 12px; }
+.poll-label { position: relative; z-index: 1; }
+.poll-fill { position: absolute; inset: 0; width: 0; border-radius: inherit; transition: width .5s cubic-bezier(.2,.8,.2,1); }
+.card.answered .poll-opt { border-color: transparent; color: var(--fg); font-weight: 400; background: var(--bg-elev); cursor: default; }
+.card.answered .poll-opt.is-correct { font-weight: 800; }
+.card.answered .poll-opt.is-correct .poll-fill { width: 100%; background: color-mix(in srgb, var(--read) 35%, transparent); }
+.card.answered .poll-opt.is-wrong .poll-fill { width: 100%; background: color-mix(in srgb, var(--danger) 30%, transparent); }
+.card.answered .poll-opt.is-correct .poll-label::after { content: ' ✓'; color: var(--read); }
+.card.answered .poll-opt.is-wrong .poll-label::after { content: ' ✗'; color: var(--danger); }
+.card.answered .poll-opt.is-wrong { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.poll-result { animation: pop .25s ease; margin-bottom: 6px; }
+.poll-verdict { font-weight: 800; margin: 2px 0 6px; }
+.poll-verdict.ok { color: var(--read); }
+.poll-verdict.ng { color: var(--warn); }
+.poll-explain { color: var(--fg); padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: var(--bg-elev); white-space: pre-wrap; font-size: 14px; }
+.poll-meta { color: var(--fg-muted); font-size: 12px; }
+
+/* 章のまとめ: 言えた要点をタップ */
+.point { display: block; width: 100%; text-align: left; padding: 8px 12px; margin-bottom: 6px; border-radius: 12px; border: 1px solid var(--border); font-size: 14px; color: var(--fg); }
+.point::before { content: '○ '; color: var(--fg-muted); }
+.point.is-on { border-color: var(--read); background: color-mix(in srgb, var(--read) 12%, transparent); }
+.point.is-on::before { content: '✓ '; color: var(--read); font-weight: 800; }
+.explain-write { margin-top: 8px; }
+
+/* いいねのポップ */
+.like.is-on { color: #f91880; }
+.like.pop { animation: likepop .3s ease; }
+@keyframes likepop { 50% { transform: scale(1.4); } }
+
+/* 引っ張って更新 */
+.ptr { height: 0; overflow: hidden; display: grid; place-items: center; color: var(--fg-muted); transition: height .2s ease; }
+.ptr .ptr-icon { font-size: 20px; transition: transform .1s; }
+.ptr.ready { color: var(--accent); }
+.ptr.loading .ptr-icon { animation: spin .6s linear infinite; }
+.ptr.loading .ptr-icon::before { content: ''; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.card.incoming { animation: slidein .35s ease; }
+.card.incoming::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); animation: fadebar 3s forwards; }
+@keyframes slidein { from { transform: translateY(-16px); opacity: 0; } }
+@keyframes fadebar { to { opacity: 0; } }
+
+/* 新しいポストのお知らせ */
+.new-pill { position: fixed; top: calc(env(safe-area-inset-top) + 64px); left: 50%; transform: translateX(-50%); z-index: 25; background: var(--accent); color: #fff; font-weight: 700; font-size: 14px; padding: 8px 16px; border-radius: 999px; box-shadow: 0 2px 10px rgba(0,0,0,.25); animation: drop .3s ease; }
+.new-pill[hidden] { display: none; }
+@keyframes drop { from { transform: translate(-50%, -20px); opacity: 0; } }
